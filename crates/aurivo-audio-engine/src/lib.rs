@@ -4,6 +4,7 @@ pub mod channels;
 pub mod control;
 pub mod latency;
 pub mod recorder;
+pub mod registry;
 pub mod resampler;
 pub mod rt_stats;
 pub mod state;
@@ -169,6 +170,26 @@ impl AudioEngine {
         match self.chain.lock() {
             Ok(mut chain) => chain.rebuild_at_rate(sample_rate),
             Err(_) => 0,
+        }
+    }
+
+    /// Names and categories of effects that can be added at runtime.
+    pub fn available_effects(&self) -> Vec<registry::EffectDescriptor> {
+        registry::EffectRegistry::with_builtins().descriptors()
+    }
+
+    /// Add an effect from the registry at the current chain rate.
+    pub fn add_effect(&mut self, name: &str) -> bool {
+        let rate = self.chain.lock().map(|c| c.sample_rate()).unwrap_or(48_000);
+        let Some(processor) = registry::EffectRegistry::with_builtins().create(name, rate) else {
+            return false;
+        };
+        match self.chain.lock() {
+            Ok(mut chain) => {
+                chain.add(name, processor);
+                true
+            }
+            Err(_) => false,
         }
     }
 

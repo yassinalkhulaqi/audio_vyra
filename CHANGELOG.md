@@ -53,6 +53,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 - Frontend split into `index.html`, `styles.css` and `app.js`.
 - Effect chain contains twelve stages including the limiter.
+- Runtime effect registry with stable names, descriptors and builders for
+  adding, removing and moving stages without a rebuild.
 - README rewritten to describe the current system.
 - README restructured into a world-class front page with quick start, feature
   matrix, architecture, verification, CLI reference and documentation index.
