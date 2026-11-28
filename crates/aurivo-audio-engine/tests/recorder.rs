@@ -35,7 +35,7 @@ fn recorder_start_clears_previous_take() {
 fn wav_round_trip_mono_16bit() {
     let path = temp_wav("mono");
     let samples: Vec<f32> = (0..1000)
-        .map(|i| (i as f32 / 1000.0 * 6.28).sin() * 0.5)
+        .map(|i| (i as f32 / 1000.0 * std::f32::consts::TAU).sin() * 0.5)
         .collect();
     write_wav(&path, &samples, 48000, 1).unwrap();
     let decoded: DecodedWav = read_wav(&path).unwrap();
