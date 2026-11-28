@@ -45,7 +45,9 @@ pub fn milliseconds(samples: usize, sample_rate: u32) -> u32 {
     if sample_rate == 0 {
         return 0;
     }
-    ((samples as f64 / sample_rate as f64) * 1000.0).round().max(0.0) as u32
+    ((samples as f64 / sample_rate as f64) * 1000.0)
+        .round()
+        .max(0.0) as u32
 }
 
 #[cfg(test)]

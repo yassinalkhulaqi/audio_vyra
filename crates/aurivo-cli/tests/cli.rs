@@ -35,7 +35,12 @@ fn preset_validate_reports_invalid_file() {
     let path = dir.join("bad.json");
     fs::write(&path, r#"{"name":"","params":{"gain_db":null}}"#).unwrap();
     let exe = env!("CARGO_BIN_EXE_aurivo-cli");
-    let output = Command::new(exe).arg("preset").arg("validate").arg(&path).output().unwrap();
+    let output = Command::new(exe)
+        .arg("preset")
+        .arg("validate")
+        .arg(&path)
+        .output()
+        .unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(text.contains("problem"));
     fs::remove_dir_all(dir).unwrap();
@@ -49,7 +54,13 @@ fn state_diff_reports_changes() {
     fs::write(&a, r#"{"input_gain_db":0.0}"#).unwrap();
     fs::write(&b, r#"{"input_gain_db":2.0}"#).unwrap();
     let exe = env!("CARGO_BIN_EXE_aurivo-cli");
-    let output = Command::new(exe).arg("state").arg("diff").arg(&a).arg(&b).output().unwrap();
+    let output = Command::new(exe)
+        .arg("state")
+        .arg("diff")
+        .arg(&a)
+        .arg(&b)
+        .output()
+        .unwrap();
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(text.contains("input_gain_db"));
     fs::remove_dir_all(dir).unwrap();

@@ -2,8 +2,9 @@
 //! vibrato. Chorus/flanger/vibrato use a modulated delay line; the phaser
 //! uses a cascade of first-order all-pass filters whose coefficient sweeps.
 
-use std::sync::{Arc, Mutex};
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use crate::validate::{safe_rate_hz, safe_unit};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct ModulationParams {
@@ -16,7 +17,13 @@ pub struct ModulationParams {
 
 impl Default for ModulationParams {
     fn default() -> Self {
-        Self { mode: 0, rate_hz: 1.5, depth: 0.4, feedback: 0.3, mix: 0.5 }
+        Self {
+            mode: 0,
+            rate_hz: 1.5,
+            depth: 0.4,
+            feedback: 0.3,
+            mix: 0.5,
+        }
     }
 }
 
@@ -88,10 +95,10 @@ impl Modulation {
             let p = self.params.poll();
             (p.mode, p.rate_hz, p.depth, p.feedback, p.mix)
         };
-        let rate = rate.clamp(0.01, 20.0);
-        let depth = depth.clamp(0.0, 1.0);
-        let feedback = feedback.clamp(0.0, 0.95);
-        let mix = mix.clamp(0.0, 1.0);
+        let rate = safe_rate_hz(rate);
+        let depth = safe_unit(depth);
+        let feedback = safe_unit(feedback).min(0.95);
+        let mix = safe_unit(mix);
         let phase_step = rate / self.sample_rate;
         let len = self.buffer.len();
         let is_vibrato = mode == 3;
@@ -125,7 +132,11 @@ impl Modulation {
                 let delay = ((delay_ms * self.sample_rate / 1000.0) as usize).clamp(1, len - 1);
                 let read = (self.write + len - delay) % len;
                 let delayed = self.buffer[read];
-                let stored = if mode == 1 { input + feedback * delayed } else { input };
+                let stored = if mode == 1 {
+                    input + feedback * delayed
+                } else {
+                    input
+                };
                 self.buffer[self.write] = stored;
                 self.write = (self.write + 1) % len;
                 delayed

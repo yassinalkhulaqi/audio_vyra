@@ -1,8 +1,7 @@
 //! Mapping and default-value tests for the public DSP enums.
 
 use aurivo_dsp::{
-    AutomationRoute, BiquadType, EqBand, EqFilterKind, LfoShape,
-    LimiterParams, VocalParams,
+    AutomationRoute, BiquadType, EqBand, EqFilterKind, LfoShape, LimiterParams, VocalParams,
 };
 
 #[test]
@@ -26,14 +25,26 @@ fn unknown_eq_kind_defaults_to_peaking() {
 
 #[test]
 fn eq_band_constructors_set_expected_kinds() {
-    assert_eq!(EqBand::peaking(1000.0, 1.0, 0.0).kind, EqFilterKind::Peaking);
+    assert_eq!(
+        EqBand::peaking(1000.0, 1.0, 0.0).kind,
+        EqFilterKind::Peaking
+    );
     assert_eq!(EqBand::low_shelf(100.0, 0.0).kind, EqFilterKind::LowShelf);
-    assert_eq!(EqBand::high_shelf(8000.0, 0.0).kind, EqFilterKind::HighShelf);
+    assert_eq!(
+        EqBand::high_shelf(8000.0, 0.0).kind,
+        EqFilterKind::HighShelf
+    );
 }
 
 #[test]
 fn lfo_shapes_round_trip() {
-    for shape in [LfoShape::Sine, LfoShape::Triangle, LfoShape::Square, LfoShape::Saw, LfoShape::Random] {
+    for shape in [
+        LfoShape::Sine,
+        LfoShape::Triangle,
+        LfoShape::Square,
+        LfoShape::Saw,
+        LfoShape::Random,
+    ] {
         assert_eq!(LfoShape::from_i32(shape.as_i32()), shape);
     }
     assert_eq!(LfoShape::from_i32(-5), LfoShape::Sine);
@@ -43,7 +54,10 @@ fn lfo_shapes_round_trip() {
 #[test]
 fn biquad_type_variants_are_comparable() {
     assert_ne!(BiquadType::LowPass, BiquadType::HighPass);
-    assert_eq!(BiquadType::Peak { gain_db: 3 }, BiquadType::Peak { gain_db: 3 });
+    assert_eq!(
+        BiquadType::Peak { gain_db: 3 },
+        BiquadType::Peak { gain_db: 3 }
+    );
 }
 
 #[test]

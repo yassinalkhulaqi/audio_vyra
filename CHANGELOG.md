@@ -22,6 +22,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - Formant filters glide between coefficients instead of resetting each block.
 - Pitch shifting uses linear interpolation between grain samples.
 - User-supplied file paths are validated against the app config directory.
+- Non-finite parameters can no longer poison effect state: gain, delay, filter,
+  EQ, reverb, modulation, distortion, pitch, vocal and limiter now sanitise
+  values at the point of use.
 - Preset and config writes are atomic (temporary file + rename).
 
 ### Added
@@ -35,6 +38,11 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - Versioned preset bundles with import/export, validation and eight factory
   presets.
 - Property-style DSP tests, WAV round-trip tests and state-matrix tests.
+- Deterministic fuzz suite over arbitrary parameter bit patterns and
+  concurrent parameter writers, plus golden output checksums and a
+  dependency-free DSP microbenchmark.
+- CI matrix covering Windows, macOS and Linux for the library crates and a
+  macOS desktop build alongside the existing Windows one.
 - Architecture decision records and contributor documentation.
 
 ### Changed

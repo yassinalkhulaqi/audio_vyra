@@ -70,12 +70,15 @@ fn limiter_ceiling_is_respected_across_many_blocks() {
 
 #[test]
 fn limiter_does_not_pump_on_silence() {
-    let mut limiter = PeakLimiter::with_params(48000, LimiterParams {
-        threshold_db: -6.0,
-        attack_ms: 1.0,
-        release_ms: 50.0,
-        ceiling: 1.0,
-    });
+    let mut limiter = PeakLimiter::with_params(
+        48000,
+        LimiterParams {
+            threshold_db: -6.0,
+            attack_ms: 1.0,
+            release_ms: 50.0,
+            ceiling: 1.0,
+        },
+    );
     let mut loud = vec![2.0f32; 1024];
     limiter.process(&mut loud);
     let mut silent = vec![0.0f32; 48000];

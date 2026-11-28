@@ -48,6 +48,25 @@ cargo build --workspace
 On Windows, `scripts/check.ps1` runs all four steps. On Linux and macOS, use
 `scripts/check.sh`.
 
+## Local verification note
+
+On a host where the workspace gate cannot run, verify the library crates
+independently:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine -p aurivo-cli --all-targets -- -D warnings
+cargo test -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine -p aurivo-cli
+```
+
+Some Windows hosts have a broken MSVC toolchain manifest and a GNU toolchain
+that crashes `rustc` while compiling the `windows` dependency of the Tauri
+crate, so the workspace-wide commands may not complete locally. Always report
+which commands actually passed. If the linker cannot write a temporary response
+file because the system temp directory is full, set `TEMP` and `TMP` to a
+directory on a drive with free space for the build, and use
+`CARGO_BUILD_JOBS=1` when the compiler crashes under parallel load.
+
 ## Debugging audio issues
 
 - Start with `cargo run -p aurivo-desktop` and watch the console for cpal errors.

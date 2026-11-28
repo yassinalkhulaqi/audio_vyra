@@ -4,6 +4,7 @@
 //! pitch ratio. Fractional read positions let us shift pitch without changing
 //! the playback duration (within the inherent grain-latency tradeoff).
 
+use crate::validate::safe_semitones;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -36,8 +37,14 @@ impl PitchShifter {
         let size = (grain * 4).next_power_of_two();
         let mask = size - 1;
         let grains = vec![
-            Grain { read: -(grain as f64), phase: 0.0 },
-            Grain { read: -(grain as f64) - (hop as f64), phase: 0.5 },
+            Grain {
+                read: -(grain as f64),
+                phase: 0.0,
+            },
+            Grain {
+                read: -(grain as f64) - (hop as f64),
+                phase: 0.5,
+            },
         ];
         Self {
             buffer: vec![0.0; size],
@@ -46,7 +53,7 @@ impl PitchShifter {
             grain,
             hop,
             grains,
-            semitones: Arc::new(AtomicU32::new(semitones.to_bits())),
+            semitones: Arc::new(AtomicU32::new(safe_semitones(semitones).to_bits())),
             bypass: false,
         }
     }
@@ -58,7 +65,7 @@ impl PitchShifter {
     }
 
     pub fn set_semitones_shared(handle: &Arc<AtomicU32>, semitones: f32) {
-        handle.store(semitones.clamp(-24.0, 24.0).to_bits(), Ordering::Relaxed);
+        handle.store(safe_semitones(semitones).to_bits(), Ordering::Relaxed);
     }
 
     pub fn semitones(&self) -> f32 {
@@ -89,7 +96,7 @@ impl PitchShifter {
         if self.bypass {
             return;
         }
-        let ratio = 2f64.powf(self.semitones() as f64 / 12.0);
+        let ratio = 2f64.powf(safe_semitones(self.semitones()) as f64 / 12.0);
         let phase_step = 1.0 / self.hop as f32;
         let grain_len = self.grain as f64;
         let norm = 2.0 / self.grains.len() as f32;
