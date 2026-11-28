@@ -1,5 +1,5 @@
-use aurivo_audio_engine::AudioEngine;
 use aurivo_audio_engine::control::{ControlBinding, ControlMap, ControlMessage};
+use aurivo_audio_engine::AudioEngine;
 
 #[test]
 fn engine_applies_bound_control() {

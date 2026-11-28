@@ -10,7 +10,11 @@ pub fn field(name: &str, value: &str) -> String {
 }
 
 pub fn bool_mark(value: bool) -> &'static str {
-    if value { "yes" } else { "no" }
+    if value {
+        "yes"
+    } else {
+        "no"
+    }
 }
 
 pub fn finite(value: f32) -> String {
@@ -39,13 +43,26 @@ pub fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
         }
     }
     let render = |cells: &[String]| -> String {
-        cells.iter().enumerate().map(|(i, cell)| {
-            format!("{:<width$}", cell, width = widths.get(i).copied().unwrap_or(0))
-        }).collect::<Vec<_>>().join("  ")
+        cells
+            .iter()
+            .enumerate()
+            .map(|(i, cell)| {
+                format!(
+                    "{:<width$}",
+                    cell,
+                    width = widths.get(i).copied().unwrap_or(0)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("  ")
     };
     let header = render(&headers.iter().map(|h| h.to_string()).collect::<Vec<_>>());
     let separator = "-".repeat(header.chars().count().max(8));
-    let body = rows.iter().map(|row| render(row)).collect::<Vec<_>>().join("\n");
+    let body = rows
+        .iter()
+        .map(|row| render(row))
+        .collect::<Vec<_>>()
+        .join("\n");
     format!("{header}\n{separator}\n{body}")
 }
 

@@ -11,13 +11,24 @@ struct Complex {
 }
 
 impl Complex {
-    fn new(re: f32, im: f32) -> Self { Self { re, im } }
-    fn add(self, other: Self) -> Self { Self::new(self.re + other.re, self.im + other.im) }
-    fn sub(self, other: Self) -> Self { Self::new(self.re - other.re, self.im - other.im) }
-    fn mul(self, other: Self) -> Self {
-        Self::new(self.re * other.re - self.im * other.im, self.re * other.im + self.im * other.re)
+    fn new(re: f32, im: f32) -> Self {
+        Self { re, im }
     }
-    fn magnitude(self) -> f32 { (self.re * self.re + self.im * self.im).sqrt() }
+    fn add(self, other: Self) -> Self {
+        Self::new(self.re + other.re, self.im + other.im)
+    }
+    fn sub(self, other: Self) -> Self {
+        Self::new(self.re - other.re, self.im - other.im)
+    }
+    fn mul(self, other: Self) -> Self {
+        Self::new(
+            self.re * other.re - self.im * other.im,
+            self.re * other.im + self.im * other.re,
+        )
+    }
+    fn magnitude(self) -> f32 {
+        (self.re * self.re + self.im * self.im).sqrt()
+    }
 }
 
 fn fft(input: &mut [Complex]) {
@@ -80,7 +91,7 @@ impl SpectrumAnalyzer {
             write: 0,
             window,
             bins: vec![Complex::new(0.0, 0.0); size],
-            output: Arc::new(Mutex::new(vec![ -90.0f32; size / 2 ])),
+            output: Arc::new(Mutex::new(vec![-90.0f32; size / 2])),
             skipped_publishes: 0,
         }
     }
