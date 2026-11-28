@@ -18,7 +18,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { input_device: None, output_device: None, params: BTreeMap::new(), state: None }
+        Self {
+            input_device: None,
+            output_device: None,
+            params: BTreeMap::new(),
+            state: None,
+        }
     }
 }
 

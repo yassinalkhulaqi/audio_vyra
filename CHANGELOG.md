@@ -36,6 +36,7 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   presets.
 - Property-style DSP tests, WAV round-trip tests and state-matrix tests.
 - Architecture decision records and contributor documentation.
+- Platform install guide and SHA-256 release manifest script.
 
 ### Changed
 

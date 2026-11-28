@@ -11,7 +11,10 @@ fn readme_effect_count_matches_chain() {
 #[test]
 fn limiter_is_the_final_stage() {
     let engine = AudioEngine::new();
-    assert_eq!(engine.effect_names().last().map(String::as_str), Some("limiter"));
+    assert_eq!(
+        engine.effect_names().last().map(String::as_str),
+        Some("limiter")
+    );
 }
 
 #[test]

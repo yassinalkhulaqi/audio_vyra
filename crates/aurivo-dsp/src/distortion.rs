@@ -2,8 +2,8 @@
 //! bitcrushing (sample-and-hold decimation + quantization), with a post-tone
 //! filter and wet/dry mix. All parameters live in a shared handle.
 
-use std::sync::{Arc, Mutex};
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct DistortionParams {
@@ -17,7 +17,14 @@ pub struct DistortionParams {
 
 impl Default for DistortionParams {
     fn default() -> Self {
-        Self { mode: 0, drive_db: 12.0, tone: 0.6, mix: 0.5, downsample: 1.0, bit_depth: 8.0 }
+        Self {
+            mode: 0,
+            drive_db: 12.0,
+            tone: 0.6,
+            mix: 0.5,
+            downsample: 1.0,
+            bit_depth: 8.0,
+        }
     }
 }
 
@@ -82,7 +89,11 @@ impl Distortion {
             1 => x.clamp(-1.0, 1.0),
             2 => {
                 let a = x.abs();
-                if a < 1e-9 { 0.0 } else { x.signum() * (1.0 - (-4.0 * a).exp()) }
+                if a < 1e-9 {
+                    0.0
+                } else {
+                    x.signum() * (1.0 - (-4.0 * a).exp())
+                }
             }
             _ => x.tanh(),
         }

@@ -71,6 +71,20 @@ workflow artifacts, and creates a draft GitHub release with generated notes.
 | macOS | `.app` and `.dmg` |
 | Linux | `.deb` and AppImage |
 
+## Checksum manifest
+
+After collecting artifacts on each runner, generate a manifest so downloads can
+be verified independently:
+
+```bash
+node scripts/release-manifest.mjs artifacts
+```
+
+The script writes `artifacts/SHA256SUMS.txt` with one `sha256  filename` line per
+file. Attach it to the draft release alongside the installers. On Linux and
+macOS, verify with `sha256sum -c SHA256SUMS.txt`; on Windows, compare the hash
+returned by `Get-FileHash <file> -Algorithm SHA256`.
+
 ## After publishing
 
 - Confirm every artifact can be downloaded and installed.

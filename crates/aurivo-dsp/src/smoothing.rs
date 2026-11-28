@@ -19,29 +19,53 @@ pub struct SmoothedValue {
 
 impl SmoothedValue {
     pub fn new(value: f32, sample_rate: u32, time_ms: f32) -> Self {
-        let mut result = Self { current: value, target: value, coefficient: 0.0 };
+        let mut result = Self {
+            current: value,
+            target: value,
+            coefficient: 0.0,
+        };
         result.set_smoothing(sample_rate, time_ms);
         result
     }
 
     pub fn set_smoothing(&mut self, sample_rate: u32, time_ms: f32) {
-        let ms = if time_ms.is_finite() { time_ms.max(0.0) } else { 0.0 };
+        let ms = if time_ms.is_finite() {
+            time_ms.max(0.0)
+        } else {
+            0.0
+        };
         let sr = sample_rate.max(1) as f32;
-        self.coefficient = if ms <= 0.0 { 0.0 } else { (-1.0 / (sr * ms / 1000.0)).exp() };
+        self.coefficient = if ms <= 0.0 {
+            0.0
+        } else {
+            (-1.0 / (sr * ms / 1000.0)).exp()
+        };
     }
 
-    pub fn current(&self) -> f32 { self.current }
-    pub fn target(&self) -> f32 { self.target }
+    pub fn current(&self) -> f32 {
+        self.current
+    }
+    pub fn target(&self) -> f32 {
+        self.target
+    }
 
     pub fn set_target(&mut self, target: f32) {
-        let target = if target.is_finite() { target } else { self.current };
+        let target = if target.is_finite() {
+            target
+        } else {
+            self.current
+        };
         if target != self.target {
             self.target = target;
         }
     }
 
     pub fn jump_to(&mut self, value: f32) {
-        let value = if value.is_finite() { value } else { self.current };
+        let value = if value.is_finite() {
+            value
+        } else {
+            self.current
+        };
         self.current = value;
         self.target = value;
     }
@@ -76,11 +100,20 @@ pub struct Ramp {
 
 impl Ramp {
     pub fn new(value: f32, length: u32) -> Self {
-        Self { start: value, target: value, length, position: 0 }
+        Self {
+            start: value,
+            target: value,
+            length,
+            position: 0,
+        }
     }
 
     pub fn retarget(&mut self, target: f32) {
-        let target = if target.is_finite() { target } else { self.target };
+        let target = if target.is_finite() {
+            target
+        } else {
+            self.target
+        };
         if target == self.target {
             return;
         }
@@ -105,7 +138,9 @@ impl Ramp {
         value
     }
 
-    pub fn is_done(&self) -> bool { self.position >= self.length }
+    pub fn is_done(&self) -> bool {
+        self.position >= self.length
+    }
 }
 
 /// Gain processor that ramps the linear gain instead of stepping it, which
@@ -132,11 +167,22 @@ impl SmoothedGain {
         let mut smooth = SmoothedValue::new(1.0, sample_rate, 5.0);
         let target = 10f32.powf(inner.gain_db() / 20.0);
         smooth.jump_to(target);
-        (Self { inner, smooth, bypass: false }, handle)
+        (
+            Self {
+                inner,
+                smooth,
+                bypass: false,
+            },
+            handle,
+        )
     }
 
-    pub fn set_bypass(&mut self, bypass: bool) { self.bypass = bypass; }
-    pub fn is_bypassed(&self) -> bool { self.bypass }
+    pub fn set_bypass(&mut self, bypass: bool) {
+        self.bypass = bypass;
+    }
+    pub fn is_bypassed(&self) -> bool {
+        self.bypass
+    }
 
     pub fn process(&mut self, samples: &mut [f32]) {
         if self.bypass {
@@ -176,7 +222,9 @@ mod tests {
     fn smoothing_settles() {
         let mut value = SmoothedValue::new(0.0, 48000, 5.0);
         value.set_target(0.5);
-        for _ in 0..5000 { value.sample(); }
+        for _ in 0..5000 {
+            value.sample();
+        }
         assert!(value.settled());
     }
 

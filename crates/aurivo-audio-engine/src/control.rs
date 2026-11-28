@@ -18,7 +18,10 @@ pub struct ControlSource {
 
 impl ControlSource {
     pub fn new(channel: u8, controller: u8) -> Self {
-        Self { channel: channel.min(15), controller: controller.min(127) }
+        Self {
+            channel: channel.min(15),
+            controller: controller.min(127),
+        }
     }
 }
 
@@ -32,7 +35,11 @@ impl ControlMessage {
     pub fn new(channel: u8, controller: u8, value: f32) -> Self {
         Self {
             source: ControlSource::new(channel, controller),
-            value: if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 },
+            value: if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
         }
     }
 }
@@ -69,7 +76,11 @@ impl ControlBinding {
     }
 
     pub fn scale(&self, value: f32) -> f32 {
-        let value = if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 };
+        let value = if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self.min + (self.max - self.min) * value
     }
 }
@@ -80,7 +91,9 @@ pub struct ControlMap {
 }
 
 impl ControlMap {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn add(&mut self, binding: ControlBinding) -> bool {
         if self.bindings.len() >= MAX_BINDINGS {
@@ -100,7 +113,8 @@ impl ControlMap {
 
     pub fn remove_exact(&mut self, channel: u8, controller: u8) -> bool {
         let before = self.bindings.len();
-        self.bindings.retain(|b| !(b.channel == channel && b.controller == controller));
+        self.bindings
+            .retain(|b| !(b.channel == channel && b.controller == controller));
         self.bindings.len() != before
     }
 
@@ -110,14 +124,26 @@ impl ControlMap {
         self.bindings.len() != before
     }
 
-    pub fn clear(&mut self) { self.bindings.clear(); }
+    pub fn clear(&mut self) {
+        self.bindings.clear();
+    }
 
-    pub fn len(&self) -> usize { self.bindings.len() }
-    pub fn is_empty(&self) -> bool { self.bindings.is_empty() }
-    pub fn bindings(&self) -> &[ControlBinding] { &self.bindings }
+    pub fn len(&self) -> usize {
+        self.bindings.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.bindings.is_empty()
+    }
+    pub fn bindings(&self) -> &[ControlBinding] {
+        &self.bindings
+    }
 
     pub fn set_enabled(&mut self, channel: u8, controller: u8, enabled: bool) -> bool {
-        if let Some(binding) = self.bindings.iter_mut().find(|b| b.channel == channel && b.controller == controller) {
+        if let Some(binding) = self
+            .bindings
+            .iter_mut()
+            .find(|b| b.channel == channel && b.controller == controller)
+        {
             binding.enabled = enabled;
             true
         } else {
@@ -134,7 +160,9 @@ impl ControlMap {
     }
 
     pub fn find(&self, channel: u8, controller: u8) -> Option<&ControlBinding> {
-        self.bindings.iter().find(|b| b.channel == channel && b.controller == controller)
+        self.bindings
+            .iter()
+            .find(|b| b.channel == channel && b.controller == controller)
     }
 }
 
