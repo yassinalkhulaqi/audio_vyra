@@ -2,9 +2,9 @@
 //! bank and tremolo. Formant targets are the classic F1/F2/F3 frequencies of
 //! five vowels and can be morphed continuously by a fractional vowel index.
 
-use std::sync::{Arc, Mutex};
-use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::denormal::flush;
+use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct VocalParams {
@@ -17,7 +17,13 @@ pub struct VocalParams {
 
 impl Default for VocalParams {
     fn default() -> Self {
-        Self { mode: 0, carrier_hz: 40.0, vowel: 0.0, depth: 0.6, mix: 0.6 }
+        Self {
+            mode: 0,
+            carrier_hz: 40.0,
+            vowel: 0.0,
+            depth: 0.6,
+            mix: 0.6,
+        }
     }
 }
 

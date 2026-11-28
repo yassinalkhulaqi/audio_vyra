@@ -29,6 +29,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
   audio path, with contention counters surfaced in the UI.
 - Peak limiter as the final chain stage.
+- Optional mastering tools: a look-ahead limiter with a hard ceiling and a
+  K-weighted LUFS/true-peak meter for recording review.
 - Latency telemetry (buffered milliseconds) and peak level readout.
 - Drag-to-reorder effect chain and keyboard shortcuts (Space, R, M).
 - Toast notifications, focus styles and reduced-motion support.

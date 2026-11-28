@@ -1,4 +1,4 @@
-﻿use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 #[derive(Debug)]
 pub struct LevelMeterProcessor {
@@ -22,8 +22,12 @@ impl LevelMeterProcessor {
         let mut sumsq = 0f32;
         for &s in samples {
             let a = s.abs();
-            if a > peak { peak = a; }
-            if a >= 1.0 { self.clipped.store(true, Ordering::Relaxed); }
+            if a > peak {
+                peak = a;
+            }
+            if a >= 1.0 {
+                self.clipped.store(true, Ordering::Relaxed);
+            }
             sumsq += s * s;
         }
         self.peak.store(peak.to_bits(), Ordering::Relaxed);
@@ -32,9 +36,21 @@ impl LevelMeterProcessor {
         self.rms_acc.store(rms.to_bits(), Ordering::Relaxed);
         self.count.store(samples.len() as u32, Ordering::Relaxed);
     }
-    pub fn peak(&self) -> f32 { f32::from_bits(self.peak.load(Ordering::Relaxed)) }
-    pub fn rms(&self) -> f32 { f32::from_bits(self.rms_acc.load(Ordering::Relaxed)) }
-    pub fn clipped(&self) -> bool { self.clipped.load(Ordering::Relaxed) }
-    pub fn reset_clip(&self) { self.clipped.store(false, Ordering::Relaxed); }
+    pub fn peak(&self) -> f32 {
+        f32::from_bits(self.peak.load(Ordering::Relaxed))
+    }
+    pub fn rms(&self) -> f32 {
+        f32::from_bits(self.rms_acc.load(Ordering::Relaxed))
+    }
+    pub fn clipped(&self) -> bool {
+        self.clipped.load(Ordering::Relaxed)
+    }
+    pub fn reset_clip(&self) {
+        self.clipped.store(false, Ordering::Relaxed);
+    }
 }
-impl Default for LevelMeterProcessor { fn default() -> Self { Self::new() } }
+impl Default for LevelMeterProcessor {
+    fn default() -> Self {
+        Self::new()
+    }
+}

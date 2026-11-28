@@ -38,7 +38,9 @@ pub fn read_header(path: &str) -> Result<WavHeader, String> {
                 channels: u16::from_le_bytes(bytes[body + 2..body + 4].try_into().unwrap()),
                 sample_rate: u32::from_le_bytes(bytes[body + 4..body + 8].try_into().unwrap()),
                 data_bytes: 0,
-                bits_per_sample: u16::from_le_bytes(bytes[body + 14..body + 16].try_into().unwrap()),
+                bits_per_sample: u16::from_le_bytes(
+                    bytes[body + 14..body + 16].try_into().unwrap(),
+                ),
             });
         }
         if id == b"data" {
@@ -58,7 +60,11 @@ pub fn describe(path: &str) -> Result<String, String> {
     } else {
         0
     };
-    let seconds = if header.sample_rate > 0 { frames as f32 / header.sample_rate as f32 } else { 0.0 };
+    let seconds = if header.sample_rate > 0 {
+        frames as f32 / header.sample_rate as f32
+    } else {
+        0.0
+    };
     Ok([
         heading("WAV FILE"),
         field("Format", &header.format.to_string()),
@@ -67,7 +73,8 @@ pub fn describe(path: &str) -> Result<String, String> {
         field("Bits per sample", &header.bits_per_sample.to_string()),
         field("Frames", &frames.to_string()),
         field("Duration", &format!("{seconds:.2} s")),
-    ].join("\n"))
+    ]
+    .join("\n"))
 }
 
 #[cfg(test)]
@@ -77,7 +84,8 @@ mod tests {
     #[test]
     fn reads_engine_wav_header() {
         use aurivo_audio_engine::recorder::write_wav;
-        let path = std::env::temp_dir().join(format!("aurivo-cli-header-{}.wav", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("aurivo-cli-header-{}.wav", std::process::id()));
         write_wav(&path, &vec![0.0f32; 48000], 48000, 2).unwrap();
         let header = read_header(&path.to_string_lossy()).unwrap();
         assert_eq!(header.channels, 2);

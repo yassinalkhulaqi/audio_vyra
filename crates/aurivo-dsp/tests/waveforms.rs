@@ -16,7 +16,9 @@ fn impulse(len: usize) -> Vec<f32> {
 }
 
 fn rms(buf: &[f32]) -> f32 {
-    if buf.is_empty() { return 0.0; }
+    if buf.is_empty() {
+        return 0.0;
+    }
     (buf.iter().map(|v| v * v).sum::<f32>() / buf.len() as f32).sqrt()
 }
 
@@ -25,7 +27,9 @@ fn peak(buf: &[f32]) -> f32 {
 }
 
 fn sine(freq: f32, len: usize, sr: u32) -> Vec<f32> {
-    (0..len).map(|i| (std::f32::consts::TAU * freq * i as f32 / sr as f32).sin()).collect()
+    (0..len)
+        .map(|i| (std::f32::consts::TAU * freq * i as f32 / sr as f32).sin())
+        .collect()
 }
 
 #[test]
@@ -35,7 +39,12 @@ fn gain_applies_exact_db() {
         let mut buf = vec![0.5f32; 64];
         gain.process(&mut buf);
         let expected = 0.5 * 10f32.powf(db / 20.0);
-        assert!((buf[0] - expected).abs() < 1e-5, "{db} dB: {} != {}", buf[0], expected);
+        assert!(
+            (buf[0] - expected).abs() < 1e-5,
+            "{db} dB: {} != {}",
+            buf[0],
+            expected
+        );
     }
 }
 
@@ -96,18 +105,40 @@ fn compressor_ratio_changes_gain_reduction() {
 #[test]
 fn delay_echo_lands_at_requested_time() {
     let (mut delay, handle) = Delay::shared(SR);
-    Delay::update(&handle, DelayParams { time_ms: 100.0, feedback: 0.0, mix: 0.5, damp: 0.0 });
+    Delay::update(
+        &handle,
+        DelayParams {
+            time_ms: 100.0,
+            feedback: 0.0,
+            mix: 0.5,
+            damp: 0.0,
+        },
+    );
     let mut buf = impulse(SR as usize);
     delay.process(&mut buf);
     assert!(buf[0] > 0.4, "dry sample {}", buf[0]);
-    assert!(buf[4790..4810].iter().any(|v| v.abs() > 0.1), "echo missing");
-    assert!(buf[2400..2420].iter().all(|v| v.abs() < 1e-6), "unexpected early echo");
+    assert!(
+        buf[4790..4810].iter().any(|v| v.abs() > 0.1),
+        "echo missing"
+    );
+    assert!(
+        buf[2400..2420].iter().all(|v| v.abs() < 1e-6),
+        "unexpected early echo"
+    );
 }
 
 #[test]
 fn delay_feedback_decays() {
     let (mut delay, handle) = Delay::shared(SR);
-    Delay::update(&handle, DelayParams { time_ms: 50.0, feedback: 0.7, mix: 0.5, damp: 0.0 });
+    Delay::update(
+        &handle,
+        DelayParams {
+            time_ms: 50.0,
+            feedback: 0.7,
+            mix: 0.5,
+            damp: 0.0,
+        },
+    );
     let mut buf = impulse(SR as usize);
     delay.process(&mut buf);
     let first = peak(&buf[2300..2600]);
@@ -130,7 +161,15 @@ fn reverb_has_a_tail() {
 fn reverb_room_size_changes_tail_length() {
     let tail = |room| {
         let (mut reverb, handle) = Reverb::shared(SR);
-        Reverb::update(&handle, ReverbParams { room_size: room, damp: 0.0, wet: 1.0, dry: 0.0 });
+        Reverb::update(
+            &handle,
+            ReverbParams {
+                room_size: room,
+                damp: 0.0,
+                wet: 1.0,
+                dry: 0.0,
+            },
+        );
         let mut buf = impulse(SR as usize * 2);
         reverb.process(&mut buf);
         rms(&buf[SR as usize..])
@@ -142,7 +181,15 @@ fn reverb_room_size_changes_tail_length() {
 fn distortion_modes_are_bounded() {
     for mode in 0..=2 {
         let (mut dist, handle) = Distortion::shared(SR);
-        Distortion::update(&handle, DistortionParams { mode, drive_db: 36.0, mix: 1.0, ..DistortionParams::default() });
+        Distortion::update(
+            &handle,
+            DistortionParams {
+                mode,
+                drive_db: 36.0,
+                mix: 1.0,
+                ..DistortionParams::default()
+            },
+        );
         let mut buf = vec![2.0f32; 512];
         dist.process(&mut buf);
         assert!(peak(&buf) < 8.0, "mode {mode} peak {}", peak(&buf));
@@ -152,9 +199,17 @@ fn distortion_modes_are_bounded() {
 #[test]
 fn distortion_bitcrush_reduces_unique_values() {
     let (mut dist, handle) = Distortion::shared(SR);
-    Distortion::update(&handle, DistortionParams {
-        mode: 0, drive_db: 0.0, tone: 1.0, mix: 1.0, downsample: 8.0, bit_depth: 4.0,
-    });
+    Distortion::update(
+        &handle,
+        DistortionParams {
+            mode: 0,
+            drive_db: 0.0,
+            tone: 1.0,
+            mix: 1.0,
+            downsample: 8.0,
+            bit_depth: 4.0,
+        },
+    );
     let mut buf: Vec<f32> = (0..512).map(|i| i as f32 / 512.0).collect();
     dist.process(&mut buf);
     let unique: std::collections::HashSet<u32> = buf.iter().map(|v| v.to_bits()).collect();
@@ -165,7 +220,16 @@ fn distortion_bitcrush_reduces_unique_values() {
 fn modulation_modes_produce_output() {
     for mode in 0..=3 {
         let (mut mod_fx, handle) = Modulation::shared(SR);
-        Modulation::update(&handle, ModulationParams { mode, rate_hz: 2.0, depth: 0.7, feedback: 0.3, mix: 1.0 });
+        Modulation::update(
+            &handle,
+            ModulationParams {
+                mode,
+                rate_hz: 2.0,
+                depth: 0.7,
+                feedback: 0.3,
+                mix: 1.0,
+            },
+        );
         let mut buf = sine(440.0, 4096, SR);
         mod_fx.process(&mut buf);
         assert!(peak(&buf) > 0.01, "mode {mode} produced silence");
@@ -175,7 +239,9 @@ fn modulation_modes_produce_output() {
 #[test]
 fn pitch_shifter_changes_zero_crossing_rate() {
     let count_crossings = |buf: &[f32]| -> usize {
-        buf.windows(2).filter(|w| w[0].signum() != w[1].signum()).count()
+        buf.windows(2)
+            .filter(|w| w[0].signum() != w[1].signum())
+            .count()
     };
     let input = sine(440.0, SR as usize, SR);
     let (mut pitch, handle) = PitchShifter::shared(SR);
@@ -194,8 +260,16 @@ fn spectrum_finds_dominant_bin() {
     analyzer.push(&buf);
     let bins = SpectrumAnalyzer::snapshot(&handle);
     let expected_bin = (1000.0 * 2048.0 / SR as f32) as usize;
-    let best = bins.iter().enumerate().max_by(|a, b| a.1.partial_cmp(b.1).unwrap()).unwrap().0;
-    assert!((best as i32 - expected_bin as i32).abs() <= 4, "best {best}, expected {expected_bin}");
+    let best = bins
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+        .unwrap()
+        .0;
+    assert!(
+        (best as i32 - expected_bin as i32).abs() <= 4,
+        "best {best}, expected {expected_bin}"
+    );
 }
 
 #[test]
@@ -203,7 +277,16 @@ fn vocal_modes_are_distinct() {
     let mut outputs = Vec::new();
     for mode in 0..=3 {
         let (mut vocal, handle) = Vocal::shared(SR);
-        Vocal::update(&handle, VocalParams { mode, carrier_hz: 80.0, vowel: 2.0, depth: 0.5, mix: 1.0 });
+        Vocal::update(
+            &handle,
+            VocalParams {
+                mode,
+                carrier_hz: 80.0,
+                vowel: 2.0,
+                depth: 0.5,
+                mix: 1.0,
+            },
+        );
         let mut buf = sine(220.0, 2048, SR);
         vocal.process(&mut buf);
         outputs.push(buf);
@@ -217,9 +300,16 @@ fn vocal_modes_are_distinct() {
 fn limiter_ceiling_is_never_exceeded() {
     let mut limiter = PeakLimiter::with_params(
         SR,
-        LimiterParams { threshold_db: -3.0, attack_ms: 1.0, release_ms: 100.0, ceiling: 0.9 },
+        LimiterParams {
+            threshold_db: -3.0,
+            attack_ms: 1.0,
+            release_ms: 100.0,
+            ceiling: 0.9,
+        },
     );
-    let mut buf: Vec<f32> = (0..SR as usize).map(|i| (i as f32 * 0.01).sin() * 4.0).collect();
+    let mut buf: Vec<f32> = (0..SR as usize)
+        .map(|i| (i as f32 * 0.01).sin() * 4.0)
+        .collect();
     limiter.process(&mut buf);
     assert!(peak(&buf) <= 0.9001);
 }
