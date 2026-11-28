@@ -1,4 +1,4 @@
-﻿use crate::denormal::flush;
+use crate::denormal::flush;
 use crate::validate::{envelope_coefficient, safe_db};
 
 #[derive(Debug, Clone)]
@@ -13,20 +13,39 @@ pub struct NoiseGate {
 
 impl NoiseGate {
     pub fn new(threshold_db: f32, attack_ms: f32, release_ms: f32, sample_rate: f32) -> Self {
-        Self { threshold_db, attack_ms, release_ms, envelope: 0.0, sample_rate, bypass: false }
+        Self {
+            threshold_db,
+            attack_ms,
+            release_ms,
+            envelope: 0.0,
+            sample_rate,
+            bypass: false,
+        }
     }
-    pub fn set_bypass(&mut self, b: bool) { self.bypass = b; }
-    pub fn is_bypassed(&self) -> bool { self.bypass }
+    pub fn set_bypass(&mut self, b: bool) {
+        self.bypass = b;
+    }
+    pub fn is_bypassed(&self) -> bool {
+        self.bypass
+    }
     pub fn process(&mut self, samples: &mut [f32]) {
-        if self.bypass { return; }
+        if self.bypass {
+            return;
+        }
         let thr = 10f32.powf(safe_db(self.threshold_db) / 20.0);
         let attack = envelope_coefficient(self.sample_rate, self.attack_ms);
         let release = envelope_coefficient(self.sample_rate, self.release_ms);
         for s in samples.iter_mut() {
             let level = s.abs();
-            let coeff = if level > self.envelope { attack } else { release };
+            let coeff = if level > self.envelope {
+                attack
+            } else {
+                release
+            };
             self.envelope = flush(coeff * self.envelope + (1.0 - coeff) * level);
-            if self.envelope < thr { *s = 0.0; }
+            if self.envelope < thr {
+                *s = 0.0;
+            }
         }
     }
 }

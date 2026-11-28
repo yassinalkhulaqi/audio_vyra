@@ -3,29 +3,42 @@ pub mod chain;
 pub mod channels;
 pub mod control;
 pub mod latency;
+pub mod midi;
 pub mod recorder;
 pub mod resampler;
 pub mod rt_stats;
 pub mod state;
 
-use aurivo_core::{AurivoError, Result, LevelMeter};
 use audio_path::{adapt_playback, mono_ring_capacity, prepare_output_frames, StreamFormat};
+use aurivo_core::{AurivoError, LevelMeter, Result};
+use aurivo_dsp::eq as eq_ops;
+use aurivo_dsp::{AutomationBank, AutomationRoute, LfoShape};
+use aurivo_dsp::{
+    Biquad, Compressor, Delay, DelayParams, Distortion, DistortionParams, EqBand, EqFilterKind,
+    EqParams, LevelMeterProcessor, Modulation, ModulationParams, NoiseGate, ParametricEq,
+    PeakLimiter, PitchShifter, Reverb, ReverbParams, SmoothedGain, SpectrumAnalyzer, Vocal,
+    VocalParams,
+};
 use chain::EffectChain;
 use channels::downmix_into;
-use recorder::{RecorderState, read_wav, write_wav};
-use resampler::LinearResampler;
-use rt_stats::{RtSnapshot, RtStats};
-use latency::LatencyTracker;
 use control::{ControlBinding, ControlMap, ControlMessage};
-use aurivo_dsp::{SmoothedGain, LevelMeterProcessor, NoiseGate, Compressor, Biquad, Delay, DelayParams, Reverb, ReverbParams, Distortion, DistortionParams, Modulation, ModulationParams, ParametricEq, EqBand, EqFilterKind, EqParams, PitchShifter, PeakLimiter, SpectrumAnalyzer, Vocal, VocalParams};
-use aurivo_dsp::eq as eq_ops;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use ringbuf::{HeapRb, traits::{Producer, Consumer, Split}};
+use latency::LatencyTracker;
+use midi::{MidiParser, MidiRoute, MidiRouter};
+use recorder::{read_wav, write_wav, RecorderState};
+use resampler::LinearResampler;
+use ringbuf::{
+    traits::{Consumer, Producer, Split},
+    HeapRb,
+};
+use rt_stats::{RtSnapshot, RtStats};
 use serde::{Deserialize, Serialize};
 pub use state::AppState;
-use std::sync::{Arc, Mutex, atomic::{AtomicU32, AtomicU64, AtomicBool, Ordering}};
 use std::collections::BTreeMap;
-use aurivo_dsp::{AutomationBank, AutomationRoute, LfoShape};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+    Arc, Mutex,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EqBandInfo {
@@ -63,6 +76,8 @@ pub struct AudioEngine {
     automation: Arc<Mutex<AutomationBank>>,
     automation_base: Arc<Mutex<BTreeMap<String, f32>>>,
     control_map: Arc<Mutex<ControlMap>>,
+    midi_parser: Arc<Mutex<MidiParser>>,
+    midi_router: Arc<Mutex<MidiRouter>>,
     playback_stream: Option<cpal::Stream>,
     vocal: Arc<Mutex<VocalParams>>,
     running: bool,
@@ -79,9 +94,18 @@ impl AudioEngine {
         let (gain_proc, gain_shared) = SmoothedGain::shared(sr);
         let mut chain = EffectChain::new(sr);
         chain.add("gain", Box::new(gain_proc));
-        chain.add("gate", Box::new(NoiseGate::new(-40.0, 5.0, 50.0, sr as f32)));
-        chain.add("compressor", Box::new(Compressor::new(-18.0, 3.0, 10.0, 100.0, 2.0, sr as f32)));
-        chain.add("highpass", Box::new(Biquad::new_highpass(80.0, 0.707, sr as f32)));
+        chain.add(
+            "gate",
+            Box::new(NoiseGate::new(-40.0, 5.0, 50.0, sr as f32)),
+        );
+        chain.add(
+            "compressor",
+            Box::new(Compressor::new(-18.0, 3.0, 10.0, 100.0, 2.0, sr as f32)),
+        );
+        chain.add(
+            "highpass",
+            Box::new(Biquad::new_highpass(80.0, 0.707, sr as f32)),
+        );
         let (delay_proc, delay_shared) = Delay::shared(sr);
         chain.add("delay", Box::new(delay_proc));
         let (reverb_proc, reverb_shared) = Reverb::shared(sr);
@@ -133,6 +157,8 @@ impl AudioEngine {
             automation: Arc::new(Mutex::new(AutomationBank::new())),
             automation_base: Arc::new(Mutex::new(BTreeMap::new())),
             control_map: Arc::new(Mutex::new(ControlMap::new())),
+            midi_parser: Arc::new(Mutex::new(MidiParser::new())),
+            midi_router: Arc::new(Mutex::new(MidiRouter::new())),
             playback_stream: None,
             vocal: vocal_shared,
             running: false,
@@ -143,39 +169,133 @@ impl AudioEngine {
         }
     }
 
+    /// Parse and route raw MIDI bytes through the control map.
+    /// The returned bindings use the same target names as UI control messages.
+    pub fn handle_midi(&self, bytes: &[u8]) -> MidiRoute {
+        let events = match self.midi_parser.lock() {
+            Ok(mut parser) => parser.push_slice(bytes),
+            Err(_) => return MidiRoute::default(),
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let (Ok(map), Ok(mut router)) = (self.control_map.lock(), self.midi_router.lock()) else {
+            return MidiRoute::default();
+        };
+        let mut route = MidiRoute::default();
+        for event in events {
+            let part = router.route(event, &map, now_ms);
+            route.bindings.extend(part.bindings);
+            if part.tap_tempo.is_some() {
+                route.tap_tempo = part.tap_tempo;
+            }
+            if part.transport.is_some() {
+                route.transport = part.transport;
+            }
+        }
+        route
+    }
+
+    /// Arm MIDI learn for a parameter target.
+    pub fn midi_learn(&self, target: &str) -> bool {
+        match self.midi_router.lock() {
+            Ok(mut router) => {
+                router.start_learn(target);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn midi_cancel_learn(&self) -> bool {
+        match self.midi_router.lock() {
+            Ok(mut router) => {
+                router.cancel_learn();
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn midi_tempo(&self) -> f32 {
+        self.midi_router
+            .lock()
+            .map(|router| router.tempo().bpm())
+            .unwrap_or(120.0)
+    }
+
     pub fn list_input_devices(&self) -> Vec<String> {
-        self.host.input_devices().map(|d| d.map(|dev| dev.description().map(|d| d.name().to_string()).unwrap_or_default()).collect()).unwrap_or_default()
+        self.host
+            .input_devices()
+            .map(|d| {
+                d.map(|dev| {
+                    dev.description()
+                        .map(|d| d.name().to_string())
+                        .unwrap_or_default()
+                })
+                .collect()
+            })
+            .unwrap_or_default()
     }
     pub fn list_output_devices(&self) -> Vec<String> {
-        self.host.output_devices().map(|d| d.map(|dev| dev.description().map(|d| d.name().to_string()).unwrap_or_default()).collect()).unwrap_or_default()
+        self.host
+            .output_devices()
+            .map(|d| {
+                d.map(|dev| {
+                    dev.description()
+                        .map(|d| d.name().to_string())
+                        .unwrap_or_default()
+                })
+                .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn start(&mut self, input_name: Option<String>, output_name: Option<String>) -> Result<()> {
-        if self.running { self.stop(); }
+        if self.running {
+            self.stop();
+        }
         let input_dev = match input_name {
-            Some(n) => self.host.input_devices().ok().and_then(|mut it| it.find(|d| d.description().ok().map(|x| x.name().to_string()) == Some(n.clone()))),
+            Some(n) => self.host.input_devices().ok().and_then(|mut it| {
+                it.find(|d| d.description().ok().map(|x| x.name().to_string()) == Some(n.clone()))
+            }),
             None => self.host.default_input_device(),
-        }.ok_or_else(|| AurivoError::DeviceNotFound("input".into()))?;
+        }
+        .ok_or_else(|| AurivoError::DeviceNotFound("input".into()))?;
         let output_dev = match output_name {
-            Some(n) => self.host.output_devices().ok().and_then(|mut it| it.find(|d| d.description().ok().map(|x| x.name().to_string()) == Some(n.clone()))),
+            Some(n) => self.host.output_devices().ok().and_then(|mut it| {
+                it.find(|d| d.description().ok().map(|x| x.name().to_string()) == Some(n.clone()))
+            }),
             None => self.host.default_output_device(),
-        }.ok_or_else(|| AurivoError::DeviceNotFound("output".into()))?;
+        }
+        .ok_or_else(|| AurivoError::DeviceNotFound("output".into()))?;
 
-        let in_cfg = input_dev.default_input_config().map_err(|e| AurivoError::Stream(e.to_string()))?;
+        let in_cfg = input_dev
+            .default_input_config()
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
         if in_cfg.sample_format() != cpal::SampleFormat::F32 {
-            return Err(AurivoError::Stream("input device does not support f32".into()));
+            return Err(AurivoError::Stream(
+                "input device does not support f32".into(),
+            ));
         }
         let sr = in_cfg.sample_rate();
         let ch = in_cfg.channels();
 
-        let out_cfg = output_dev.default_output_config().map_err(|e| AurivoError::Stream(e.to_string()))?;
+        let out_cfg = output_dev
+            .default_output_config()
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
         if out_cfg.sample_format() != cpal::SampleFormat::F32 {
-            return Err(AurivoError::Stream("output device does not support f32".into()));
+            return Err(AurivoError::Stream(
+                "output device does not support f32".into(),
+            ));
         }
         let out_sr = out_cfg.sample_rate();
         let out_ch = out_cfg.channels();
         let resample = sr != out_sr;
-        if let Ok(mut r) = self.resampler.lock() { r.set_rates(sr, out_sr); }
+        if let Ok(mut r) = self.resampler.lock() {
+            r.set_rates(sr, out_sr);
+        }
 
         let ring = HeapRb::<f32>::new(mono_ring_capacity(sr, 4));
         let (mut prod, mut cons) = ring.split();
@@ -189,38 +309,40 @@ impl AudioEngine {
         let rt_stats = self.rt_stats.clone();
         let buffered_samples = self.buffered_samples.clone();
         let mut mono_scratch = vec![0.0f32; 256];
-        let in_stream = input_dev.build_input_stream(
-            in_cfg.into(),
-            move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                if mono_scratch.len() < data.len() / ch.max(1) as usize + 1 {
-                    mono_scratch.resize(data.len() / ch.max(1) as usize + 1, 0.0);
-                }
-                let n = downmix_into(data, ch, &mut mono_scratch);
-                let buf = &mut mono_scratch[..n];
-                if let Ok(mut c) = chain.try_lock() {
-                    c.process(buf);
-                } else {
-                    rt_stats.bump_chain();
-                }
-                meter.process(buf);
-                if let Ok(mut a) = analyzer.try_lock() {
-                    a.push(buf);
-                } else {
-                    rt_stats.bump_analyzer();
-                }
-                match recorder.try_lock() {
-                    Ok(mut rec) => rec.push(buf),
-                    Err(_) => rt_stats.bump_recorder(),
-                }
-                let pushed = prod.push_slice(buf);
-                buffered_samples.fetch_add(pushed as u32, Ordering::Relaxed);
-                if pushed < buf.len() {
-                    overruns.fetch_add((buf.len() - pushed) as u64, Ordering::Relaxed);
-                }
-            },
-            |err| eprintln!("input stream error: {err}"),
-            None,
-        ).map_err(|e| AurivoError::Stream(e.to_string()))?;
+        let in_stream = input_dev
+            .build_input_stream(
+                in_cfg.into(),
+                move |data: &[f32], _: &cpal::InputCallbackInfo| {
+                    if mono_scratch.len() < data.len() / ch.max(1) as usize + 1 {
+                        mono_scratch.resize(data.len() / ch.max(1) as usize + 1, 0.0);
+                    }
+                    let n = downmix_into(data, ch, &mut mono_scratch);
+                    let buf = &mut mono_scratch[..n];
+                    if let Ok(mut c) = chain.try_lock() {
+                        c.process(buf);
+                    } else {
+                        rt_stats.bump_chain();
+                    }
+                    meter.process(buf);
+                    if let Ok(mut a) = analyzer.try_lock() {
+                        a.push(buf);
+                    } else {
+                        rt_stats.bump_analyzer();
+                    }
+                    match recorder.try_lock() {
+                        Ok(mut rec) => rec.push(buf),
+                        Err(_) => rt_stats.bump_recorder(),
+                    }
+                    let pushed = prod.push_slice(buf);
+                    buffered_samples.fetch_add(pushed as u32, Ordering::Relaxed);
+                    if pushed < buf.len() {
+                        overruns.fetch_add((buf.len() - pushed) as u64, Ordering::Relaxed);
+                    }
+                },
+                |err| eprintln!("input stream error: {err}"),
+                None,
+            )
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
 
         let output_gain = self.output_gain.clone();
         let output_muted = self.output_muted.clone();
@@ -230,52 +352,63 @@ impl AudioEngine {
         let buffered_samples = self.buffered_samples.clone();
         let mut mono_in = vec![0.0f32; 512];
         let mut resampled = vec![0.0f32; 1024];
-        let out_stream = output_dev.build_output_stream(
-            out_cfg.into(),
-            move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                let frames = data.len().div_ceil(out_ch.max(1) as usize);
-                if mono_in.len() < frames {
-                    mono_in.resize(frames, 0.0);
-                }
-                if resampled.len() < frames + 8 {
-                    resampled.resize(frames + 8, 0.0);
-                }
-                let got = cons.pop_slice(&mut mono_in[..frames]);
-                let _ = buffered_samples.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
-                    Some(v.saturating_sub(got as u32))
-                });
-                latency.report(buffered_samples.load(Ordering::Relaxed) as usize, out_sr);
-                let written = match resampler.try_lock() {
-                    Ok(mut r) => prepare_output_frames(
-                        &mono_in[..got],
-                        &mut r,
-                        &mut [],
-                        &mut resampled,
-                        data,
-                        resample,
-                        out_ch,
-                    ),
-                    Err(_) => {
-                        rt_stats.bump_resampler();
-                        0
+        let out_stream = output_dev
+            .build_output_stream(
+                out_cfg.into(),
+                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    let frames = data.len().div_ceil(out_ch.max(1) as usize);
+                    if mono_in.len() < frames {
+                        mono_in.resize(frames, 0.0);
                     }
-                };
-                if written < data.len() {
-                    underruns.fetch_add((data.len() - written) as u64, Ordering::Relaxed);
-                    data[written..].fill(0.0);
-                }
-                let muted = output_muted.load(Ordering::Relaxed);
-                let gain = f32::from_bits(output_gain.load(Ordering::Relaxed));
-                for s in data.iter_mut() {
-                    if muted { *s = 0.0; } else { *s *= gain; }
-                }
-            },
-            |err| eprintln!("output stream error: {err}"),
-            None,
-        ).map_err(|e| AurivoError::Stream(e.to_string()))?;
+                    if resampled.len() < frames + 8 {
+                        resampled.resize(frames + 8, 0.0);
+                    }
+                    let got = cons.pop_slice(&mut mono_in[..frames]);
+                    let _ =
+                        buffered_samples.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+                            Some(v.saturating_sub(got as u32))
+                        });
+                    latency.report(buffered_samples.load(Ordering::Relaxed) as usize, out_sr);
+                    let written = match resampler.try_lock() {
+                        Ok(mut r) => prepare_output_frames(
+                            &mono_in[..got],
+                            &mut r,
+                            &mut [],
+                            &mut resampled,
+                            data,
+                            resample,
+                            out_ch,
+                        ),
+                        Err(_) => {
+                            rt_stats.bump_resampler();
+                            0
+                        }
+                    };
+                    if written < data.len() {
+                        underruns.fetch_add((data.len() - written) as u64, Ordering::Relaxed);
+                        data[written..].fill(0.0);
+                    }
+                    let muted = output_muted.load(Ordering::Relaxed);
+                    let gain = f32::from_bits(output_gain.load(Ordering::Relaxed));
+                    for s in data.iter_mut() {
+                        if muted {
+                            *s = 0.0;
+                        } else {
+                            *s *= gain;
+                        }
+                    }
+                },
+                |err| eprintln!("output stream error: {err}"),
+                None,
+            )
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
 
-        in_stream.play().map_err(|e| AurivoError::Stream(e.to_string()))?;
-        out_stream.play().map_err(|e| AurivoError::Stream(e.to_string()))?;
+        in_stream
+            .play()
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
+        out_stream
+            .play()
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
 
         self.input_stream = Some(in_stream);
         self.output_stream = Some(out_stream);
@@ -301,9 +434,14 @@ impl AudioEngine {
         }
     }
 
-    pub fn is_running(&self) -> bool { self.running }
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
     pub fn audio_stats(&self) -> (u64, u64) {
-        (self.overruns.load(Ordering::Relaxed), self.underruns.load(Ordering::Relaxed))
+        (
+            self.overruns.load(Ordering::Relaxed),
+            self.underruns.load(Ordering::Relaxed),
+        )
     }
     pub fn reset_audio_stats(&self) {
         self.overruns.store(0, Ordering::Relaxed);
@@ -345,15 +483,33 @@ impl AudioEngine {
         )
     }
     pub fn levels(&self) -> LevelMeter {
-        LevelMeter { peak: self.meter.peak(), rms: self.meter.rms(), clipped: self.meter.clipped() }
+        LevelMeter {
+            peak: self.meter.peak(),
+            rms: self.meter.rms(),
+            clipped: self.meter.clipped(),
+        }
     }
-    pub fn reset_clip(&self) { self.meter.reset_clip(); }
-    pub fn set_input_gain_db(&self, db: f32) { self.gain.store(db.to_bits(), Ordering::Relaxed); }
+    pub fn reset_clip(&self) {
+        self.meter.reset_clip();
+    }
+    pub fn set_input_gain_db(&self, db: f32) {
+        self.gain.store(db.to_bits(), Ordering::Relaxed);
+    }
 
-    pub fn input_gain_db(&self) -> f32 { f32::from_bits(self.gain.load(Ordering::Relaxed)) }
+    pub fn input_gain_db(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
+    }
 
     pub fn set_delay(&self, time_ms: f32, feedback: f32, mix: f32, damp: f32) {
-        Delay::update(&self.delay, DelayParams { time_ms, feedback, mix, damp });
+        Delay::update(
+            &self.delay,
+            DelayParams {
+                time_ms,
+                feedback,
+                mix,
+                damp,
+            },
+        );
     }
 
     pub fn delay_params(&self) -> (f32, f32, f32, f32) {
@@ -362,7 +518,15 @@ impl AudioEngine {
     }
 
     pub fn set_reverb(&self, room_size: f32, damp: f32, wet: f32, dry: f32) {
-        Reverb::update(&self.reverb, ReverbParams { room_size, damp, wet, dry });
+        Reverb::update(
+            &self.reverb,
+            ReverbParams {
+                room_size,
+                damp,
+                wet,
+                dry,
+            },
+        );
     }
 
     pub fn reverb_params(&self) -> (f32, f32, f32, f32) {
@@ -371,15 +535,26 @@ impl AudioEngine {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn set_distortion(&self, mode: i32, drive_db: f32, tone: f32, mix: f32, downsample: f32, bit_depth: f32) {
-        Distortion::update(&self.distortion, DistortionParams {
-            mode: aurivo_dsp::validate::safe_mode(mode, 2),
-            drive_db,
-            tone,
-            mix,
-            downsample,
-            bit_depth,
-        });
+    pub fn set_distortion(
+        &self,
+        mode: i32,
+        drive_db: f32,
+        tone: f32,
+        mix: f32,
+        downsample: f32,
+        bit_depth: f32,
+    ) {
+        Distortion::update(
+            &self.distortion,
+            DistortionParams {
+                mode: aurivo_dsp::validate::safe_mode(mode, 2),
+                drive_db,
+                tone,
+                mix,
+                downsample,
+                bit_depth,
+            },
+        );
     }
 
     pub fn distortion_params(&self) -> (i32, f32, f32, f32, f32, f32) {
@@ -388,13 +563,16 @@ impl AudioEngine {
     }
 
     pub fn set_modulation(&self, mode: i32, rate_hz: f32, depth: f32, feedback: f32, mix: f32) {
-        Modulation::update(&self.modulation, ModulationParams {
-            mode: aurivo_dsp::validate::safe_mode(mode, 3),
-            rate_hz,
-            depth,
-            feedback,
-            mix,
-        });
+        Modulation::update(
+            &self.modulation,
+            ModulationParams {
+                mode: aurivo_dsp::validate::safe_mode(mode, 3),
+                rate_hz,
+                depth,
+                feedback,
+                mix,
+            },
+        );
     }
 
     pub fn modulation_params(&self) -> (i32, f32, f32, f32, f32) {
@@ -402,24 +580,39 @@ impl AudioEngine {
         (p.mode, p.rate_hz, p.depth, p.feedback, p.mix)
     }
 
-    pub fn set_eq_band(&self, index: usize, kind: i32, frequency: f32, q: f32, gain_db: f32, enabled: bool) {
-        eq_ops::set_band(&self.eq, index, EqBand {
-            kind: EqFilterKind::from_i32(kind),
-            frequency,
-            q,
-            gain_db,
-            enabled,
-        });
+    pub fn set_eq_band(
+        &self,
+        index: usize,
+        kind: i32,
+        frequency: f32,
+        q: f32,
+        gain_db: f32,
+        enabled: bool,
+    ) {
+        eq_ops::set_band(
+            &self.eq,
+            index,
+            EqBand {
+                kind: EqFilterKind::from_i32(kind),
+                frequency,
+                q,
+                gain_db,
+                enabled,
+            },
+        );
     }
 
     pub fn add_eq_band(&self, kind: i32, frequency: f32, q: f32, gain_db: f32) {
-        eq_ops::add_band(&self.eq, EqBand {
-            kind: EqFilterKind::from_i32(kind),
-            frequency,
-            q,
-            gain_db,
-            enabled: true,
-        });
+        eq_ops::add_band(
+            &self.eq,
+            EqBand {
+                kind: EqFilterKind::from_i32(kind),
+                frequency,
+                q,
+                gain_db,
+                enabled: true,
+            },
+        );
     }
 
     pub fn remove_eq_band(&self, index: usize) {
@@ -452,7 +645,8 @@ impl AudioEngine {
     }
 
     pub fn set_output_gain_db(&self, db: f32) {
-        self.output_gain.store(10f32.powf(db / 20.0).to_bits(), Ordering::Relaxed);
+        self.output_gain
+            .store(10f32.powf(db / 20.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn output_gain_db(&self) -> f32 {
@@ -468,11 +662,15 @@ impl AudioEngine {
     }
 
     pub fn start_recording(&self) {
-        if let Ok(mut rec) = self.recorder.lock() { rec.start(); }
+        if let Ok(mut rec) = self.recorder.lock() {
+            rec.start();
+        }
     }
 
     pub fn stop_recording(&self) {
-        if let Ok(mut rec) = self.recorder.lock() { rec.stop(); }
+        if let Ok(mut rec) = self.recorder.lock() {
+            rec.stop();
+        }
     }
 
     pub fn is_recording(&self) -> bool {
@@ -485,8 +683,15 @@ impl AudioEngine {
 
     pub fn save_recording(&self, path: &str) -> Result<()> {
         let (samples, sr, channels) = {
-            let rec = self.recorder.lock().map_err(|_| AurivoError::InvalidConfig("recorder lock poisoned".into()))?;
-            let sr = if rec.sample_rate > 0 { rec.sample_rate } else { self.sample_rate };
+            let rec = self
+                .recorder
+                .lock()
+                .map_err(|_| AurivoError::InvalidConfig("recorder lock poisoned".into()))?;
+            let sr = if rec.sample_rate > 0 {
+                rec.sample_rate
+            } else {
+                self.sample_rate
+            };
             (rec.samples.clone(), sr, rec.channels)
         };
         write_wav(path, &samples, sr, channels)?;
@@ -496,34 +701,45 @@ impl AudioEngine {
     pub fn play_wav(&mut self, path: &str) -> Result<()> {
         self.playback_stream = None;
         let decoded = read_wav(path)?;
-        let device = self.host.default_output_device().ok_or_else(|| AurivoError::DeviceNotFound("output".into()))?;
-        let cfg = device.default_output_config().map_err(|e| AurivoError::Stream(e.to_string()))?;
+        let device = self
+            .host
+            .default_output_device()
+            .ok_or_else(|| AurivoError::DeviceNotFound("output".into()))?;
+        let cfg = device
+            .default_output_config()
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
         if cfg.sample_format() != cpal::SampleFormat::F32 {
-            return Err(AurivoError::Stream("output device does not support f32".into()));
+            return Err(AurivoError::Stream(
+                "output device does not support f32".into(),
+            ));
         }
         let file_format = StreamFormat::new(decoded.sample_rate, decoded.channels);
         let device_format = StreamFormat::new(cfg.sample_rate(), cfg.channels());
         let samples = adapt_playback(&decoded.samples, file_format, device_format);
         let state = Arc::new(Mutex::new((samples, 0usize)));
-        let stream = device.build_output_stream(
-            cfg.into(),
-            move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                if let Ok(mut guard) = state.lock() {
-                    let (samples, index) = &mut *guard;
-                    for d in data.iter_mut() {
-                        if *index < samples.len() {
-                            *d = samples[*index];
-                            *index += 1;
-                        } else {
-                            *d = 0.0;
+        let stream = device
+            .build_output_stream(
+                cfg.into(),
+                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    if let Ok(mut guard) = state.lock() {
+                        let (samples, index) = &mut *guard;
+                        for d in data.iter_mut() {
+                            if *index < samples.len() {
+                                *d = samples[*index];
+                                *index += 1;
+                            } else {
+                                *d = 0.0;
+                            }
                         }
                     }
-                }
-            },
-            |err| eprintln!("playback stream error: {err}"),
-            None,
-        ).map_err(|e| AurivoError::Stream(e.to_string()))?;
-        stream.play().map_err(|e| AurivoError::Stream(e.to_string()))?;
+                },
+                |err| eprintln!("playback stream error: {err}"),
+                None,
+            )
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
+        stream
+            .play()
+            .map_err(|e| AurivoError::Stream(e.to_string()))?;
         self.playback_stream = Some(stream);
         Ok(())
     }
@@ -541,19 +757,31 @@ impl AudioEngine {
     }
 
     pub fn set_effect_enabled(&self, name: &str, enabled: bool) -> bool {
-        self.chain.lock().map(|mut c| c.set_enabled(name, enabled)).unwrap_or(false)
+        self.chain
+            .lock()
+            .map(|mut c| c.set_enabled(name, enabled))
+            .unwrap_or(false)
     }
 
     pub fn remove_effect(&self, name: &str) -> bool {
-        self.chain.lock().map(|mut c| c.remove(name)).unwrap_or(false)
+        self.chain
+            .lock()
+            .map(|mut c| c.remove(name))
+            .unwrap_or(false)
     }
 
     pub fn move_effect(&self, name: &str, delta: i32) -> bool {
-        self.chain.lock().map(|mut c| c.move_by(name, delta as isize)).unwrap_or(false)
+        self.chain
+            .lock()
+            .map(|mut c| c.move_by(name, delta as isize))
+            .unwrap_or(false)
     }
 
     pub fn reorder_effects(&self, names: &[String]) -> bool {
-        self.chain.lock().map(|mut c| c.reorder(names)).unwrap_or(false)
+        self.chain
+            .lock()
+            .map(|mut c| c.reorder(names))
+            .unwrap_or(false)
     }
 
     pub fn state(&self) -> AppState {
@@ -564,7 +792,11 @@ impl AudioEngine {
         let v = self.vocal_params();
         let mut s = AppState::default();
         s.chain = self.effect_names();
-        s.enabled = s.chain.iter().map(|n| (n.clone(), self.effect_enabled(n))).collect();
+        s.enabled = s
+            .chain
+            .iter()
+            .map(|n| (n.clone(), self.effect_enabled(n)))
+            .collect();
         s.input_gain_db = f32::from_bits(self.gain.load(Ordering::Relaxed));
         s.output_gain_db = self.output_gain_db();
         s.output_muted = self.is_output_muted();
@@ -613,7 +845,10 @@ impl AudioEngine {
     }
 
     pub fn automation_routes(&self) -> Vec<(String, i32, f32, f32, bool)> {
-        self.automation.lock().map(|bank| (&*bank).into()).unwrap_or_default()
+        self.automation
+            .lock()
+            .map(|bank| (&*bank).into())
+            .unwrap_or_default()
     }
 
     pub fn add_automation(&self, target: &str, shape: i32, rate: f32, depth: f32) -> bool {
@@ -644,7 +879,9 @@ impl AudioEngine {
     }
 
     pub fn clear_automation(&self) {
-        if let Ok(mut bank) = self.automation.lock() { bank.clear(); }
+        if let Ok(mut bank) = self.automation.lock() {
+            bank.clear();
+        }
         let bases = match self.automation_base.lock() {
             Ok(mut map) => std::mem::take(&mut *map),
             Err(_) => BTreeMap::new(),
@@ -660,10 +897,20 @@ impl AudioEngine {
     }
 
     pub fn control_bindings(&self) -> Vec<ControlBinding> {
-        self.control_map.lock().map(|m| m.bindings().to_vec()).unwrap_or_default()
+        self.control_map
+            .lock()
+            .map(|m| m.bindings().to_vec())
+            .unwrap_or_default()
     }
 
-    pub fn bind_control(&self, channel: u8, controller: u8, target: &str, min: f32, max: f32) -> bool {
+    pub fn bind_control(
+        &self,
+        channel: u8,
+        controller: u8,
+        target: &str,
+        min: f32,
+        max: f32,
+    ) -> bool {
         match target {
             "gain_db" | "output_gain_db" | "pitch" => {}
             _ => return false,
@@ -676,11 +923,16 @@ impl AudioEngine {
     }
 
     pub fn unbind_control(&self, channel: u8, controller: u8) -> bool {
-        self.control_map.lock().map(|mut m| m.remove_exact(channel, controller)).unwrap_or(false)
+        self.control_map
+            .lock()
+            .map(|mut m| m.remove_exact(channel, controller))
+            .unwrap_or(false)
     }
 
     pub fn clear_controls(&self) {
-        if let Ok(mut map) = self.control_map.lock() { map.clear(); }
+        if let Ok(mut map) = self.control_map.lock() {
+            map.clear();
+        }
     }
 
     pub fn send_control(&self, channel: u8, controller: u8, value: f32) -> usize {
@@ -706,7 +958,9 @@ impl AudioEngine {
             Err(_) => return,
         };
         for (target, offset) in offsets {
-            let base = self.automation_base.lock()
+            let base = self
+                .automation_base
+                .lock()
                 .ok()
                 .and_then(|b| b.get(&target).copied())
                 .unwrap_or(0.0);
@@ -720,13 +974,16 @@ impl AudioEngine {
     }
 
     pub fn set_vocal(&self, mode: i32, carrier_hz: f32, vowel: f32, depth: f32, mix: f32) {
-        Vocal::update(&self.vocal, VocalParams {
-            mode: aurivo_dsp::validate::safe_mode(mode, 3),
-            carrier_hz,
-            vowel,
-            depth,
-            mix,
-        });
+        Vocal::update(
+            &self.vocal,
+            VocalParams {
+                mode: aurivo_dsp::validate::safe_mode(mode, 3),
+                carrier_hz,
+                vowel,
+                depth,
+                mix,
+            },
+        );
     }
 
     pub fn vocal_params(&self) -> (i32, f32, f32, f32, f32) {

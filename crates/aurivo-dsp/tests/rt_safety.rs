@@ -1,4 +1,6 @@
-use aurivo_dsp::{Delay, DelayParams, Distortion, DistortionParams, Modulation, Reverb, Vocal, VocalParams};
+use aurivo_dsp::{
+    Delay, DelayParams, Distortion, DistortionParams, Modulation, Reverb, Vocal, VocalParams,
+};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -16,7 +18,13 @@ fn delay_survives_contended_parameter_lock() {
     drop(holder);
     assert!(out.iter().all(|v| v.is_finite()));
     assert!(delay.skipped_polls() > 0);
-    Delay::update(&handle, DelayParams { time_ms: 500.0, ..DelayParams::default() });
+    Delay::update(
+        &handle,
+        DelayParams {
+            time_ms: 500.0,
+            ..DelayParams::default()
+        },
+    );
     assert_eq!(Delay::snapshot(&handle).time_ms, 500.0);
 }
 
@@ -38,7 +46,14 @@ fn distortion_survives_contended_parameter_lock() {
     drop(holder);
     assert!(out.iter().all(|v| v.is_finite()));
     assert!(dist.skipped_polls() > 0);
-    Distortion::update(&handle, DistortionParams { mode: 2, drive_db: 24.0, ..DistortionParams::default() });
+    Distortion::update(
+        &handle,
+        DistortionParams {
+            mode: 2,
+            drive_db: 24.0,
+            ..DistortionParams::default()
+        },
+    );
     assert_eq!(Distortion::snapshot(&handle).mode, 2);
 }
 
@@ -60,7 +75,14 @@ fn vocal_survives_contended_parameter_lock() {
     drop(holder);
     assert!(out.iter().all(|v| v.is_finite()));
     assert!(vocal.skipped_polls() > 0);
-    Vocal::update(&handle, VocalParams { mode: 2, vowel: 3.0, ..VocalParams::default() });
+    Vocal::update(
+        &handle,
+        VocalParams {
+            mode: 2,
+            vowel: 3.0,
+            ..VocalParams::default()
+        },
+    );
     assert_eq!(Vocal::snapshot(&handle).vowel, 3.0);
 }
 
@@ -70,12 +92,15 @@ fn concurrent_ui_writer_never_blocks_renderer() {
     let writer_handle = handle.clone();
     let writer = thread::spawn(move || {
         for i in 0..2000 {
-            Delay::update(&writer_handle, DelayParams {
-                time_ms: 100.0 + (i % 500) as f32,
-                feedback: 0.3,
-                mix: 0.4,
-                damp: 0.2,
-            });
+            Delay::update(
+                &writer_handle,
+                DelayParams {
+                    time_ms: 100.0 + (i % 500) as f32,
+                    feedback: 0.3,
+                    mix: 0.4,
+                    damp: 0.2,
+                },
+            );
         }
     });
     for _ in 0..2000 {
@@ -92,7 +117,8 @@ fn snapshot_returns_default_when_lock_is_poisoned() {
     let _ = thread::spawn(move || {
         let _guard = clone.lock().unwrap();
         panic!("poison");
-    }).join();
+    })
+    .join();
     assert!(handle.is_poisoned());
     assert_eq!(Delay::snapshot(&handle).time_ms, 300.0);
 }

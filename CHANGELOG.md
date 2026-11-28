@@ -32,6 +32,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - Latency telemetry (buffered milliseconds) and peak level readout.
 - Drag-to-reorder effect chain and keyboard shortcuts (Space, R, M).
 - Toast notifications, focus styles and reduced-motion support.
+- Transport-agnostic MIDI parser with running status, control routing through
+  the existing control map, MIDI learn and tap-tempo estimation.
 - Versioned preset bundles with import/export, validation and eight factory
   presets.
 - Property-style DSP tests, WAV round-trip tests and state-matrix tests.

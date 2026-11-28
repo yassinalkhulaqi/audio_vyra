@@ -96,7 +96,11 @@ fn ratio(from: u32, to: u32) -> f64 {
         return 1.0;
     }
     let r = from as f64 / to as f64;
-    if r.is_finite() && r > 0.0 { r } else { 1.0 }
+    if r.is_finite() && r > 0.0 {
+        r
+    } else {
+        1.0
+    }
 }
 
 #[cfg(test)]
@@ -129,7 +133,9 @@ mod tests {
         let mut r = LinearResampler::new(96000, 48000);
         let mut out = Vec::new();
         for block in 0..20 {
-            let src: Vec<f32> = (0..32).map(|i| ((block * 32 + i) as f32 * 0.01).sin()).collect();
+            let src: Vec<f32> = (0..32)
+                .map(|i| ((block * 32 + i) as f32 * 0.01).sin())
+                .collect();
             let mut dst = vec![0.0f32; 16];
             let n = r.process(&src, &mut dst);
             assert!(n <= 16);

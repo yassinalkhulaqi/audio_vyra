@@ -70,6 +70,14 @@ Automation routes add an LFO offset to a base parameter value. Removing a route
 or pressing **Clear all** restores the base value. Controllers scale an incoming
 0..1 value into a parameter range; one controller can drive several targets.
 
+MIDI control changes use the same bindings: controller 7 on channel 0 with a
+`-24..24` range maps to input gain, for example. MIDI note-on messages act as
+footswitch taps for tempo estimation (a tap every 500 ms estimates 120 BPM),
+and channel 10 notes can be bound to bypass-style targets. Start/Continue/Stop
+and clock messages are forwarded to the host application. A platform MIDI
+backend only has to feed raw bytes to `AudioEngine::handle_midi`; AURIVO parses
+running status, pitch bend, program change and System Exclusive safely.
+
 ## Keyboard shortcuts
 
 | Key | Action |
