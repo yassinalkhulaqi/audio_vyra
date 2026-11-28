@@ -3,6 +3,7 @@ pub mod chain;
 pub mod channels;
 pub mod control;
 pub mod latency;
+pub mod midi;
 pub mod recorder;
 pub mod registry;
 pub mod resampler;
@@ -24,6 +25,7 @@ use channels::downmix_into;
 use control::{ControlBinding, ControlMap, ControlMessage};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use latency::LatencyTracker;
+use midi::{MidiParser, MidiRoute, MidiRouter};
 use recorder::{read_wav, write_wav, RecorderState};
 use resampler::LinearResampler;
 use ringbuf::{
@@ -75,6 +77,8 @@ pub struct AudioEngine {
     automation: Arc<Mutex<AutomationBank>>,
     automation_base: Arc<Mutex<BTreeMap<String, f32>>>,
     control_map: Arc<Mutex<ControlMap>>,
+    midi_parser: Arc<Mutex<MidiParser>>,
+    midi_router: Arc<Mutex<MidiRouter>>,
     playback_stream: Option<cpal::Stream>,
     vocal: Arc<Mutex<VocalParams>>,
     running: bool,
@@ -154,6 +158,8 @@ impl AudioEngine {
             automation: Arc::new(Mutex::new(AutomationBank::new())),
             automation_base: Arc::new(Mutex::new(BTreeMap::new())),
             control_map: Arc::new(Mutex::new(ControlMap::new())),
+            midi_parser: Arc::new(Mutex::new(MidiParser::new())),
+            midi_router: Arc::new(Mutex::new(MidiRouter::new())),
             playback_stream: None,
             vocal: vocal_shared,
             running: false,
@@ -191,6 +197,61 @@ impl AudioEngine {
             }
             Err(_) => false,
         }
+    }
+
+    /// Parse and route raw MIDI bytes through the control map.
+    pub fn handle_midi(&self, bytes: &[u8]) -> MidiRoute {
+        let events = match self.midi_parser.lock() {
+            Ok(mut parser) => parser.push_slice(bytes),
+            Err(_) => return MidiRoute::default(),
+        };
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let (Ok(map), Ok(mut router)) = (self.control_map.lock(), self.midi_router.lock()) else {
+            return MidiRoute::default();
+        };
+        let mut route = MidiRoute::default();
+        for event in events {
+            let part = router.route(event, &map, now_ms);
+            route.bindings.extend(part.bindings);
+            if part.tap_tempo.is_some() {
+                route.tap_tempo = part.tap_tempo;
+            }
+            if part.transport.is_some() {
+                route.transport = part.transport;
+            }
+        }
+        route
+    }
+
+    /// Arm MIDI learn for a parameter target.
+    pub fn midi_learn(&self, target: &str) -> bool {
+        match self.midi_router.lock() {
+            Ok(mut router) => {
+                router.start_learn(target);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn midi_cancel_learn(&self) -> bool {
+        match self.midi_router.lock() {
+            Ok(mut router) => {
+                router.cancel_learn();
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn midi_tempo(&self) -> f32 {
+        self.midi_router
+            .lock()
+            .map(|router| router.tempo().bpm())
+            .unwrap_or(120.0)
     }
 
     pub fn list_input_devices(&self) -> Vec<String> {
