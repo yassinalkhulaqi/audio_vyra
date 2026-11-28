@@ -57,6 +57,19 @@ On Windows, `scripts/check.ps1` runs all four steps. On Linux and macOS, use
   `crates/aurivo-dsp/tests/waveforms.rs`; it avoids device dependencies.
 - Use release builds for timing measurements; debug builds confuse DSP profiling.
 
+## Accessibility and localisation
+
+The frontend has no build step. UI strings live in `apps/desktop/dist/i18n.js`
+as small dictionaries keyed by `data-i18n` attributes. Add a key to every
+dictionary when introducing a new label; missing keys fall back to English.
+The selected locale is remembered in `localStorage` and applied from `boot()`.
+
+For accessibility, give every control a label or `aria-label`, keep focus order
+matching the visual order, mark canvases with `role="img"` and a description,
+and use `aria-pressed` on toggle buttons. The skip link and `:focus-visible`
+outline are styled in `styles.css`; reduced-motion preferences disable
+transitions globally.
+
 ## Working on the frontend
 
 The frontend has no build step. Edit `apps/desktop/dist/index.html`,

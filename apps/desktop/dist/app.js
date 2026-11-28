@@ -9,6 +9,18 @@ function boot() {
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
     }
+    const i18n = window.AURIVO_I18N;
+    if (i18n) {
+      const langSelect = document.getElementById('ui_lang');
+      if (langSelect) {
+        langSelect.value = i18n.locale();
+        i18n.apply(langSelect.value);
+        langSelect.addEventListener('change', () => {
+          i18n.apply(langSelect.value);
+          toast(i18n.text('language') + ': ' + langSelect.value, 'ok');
+        });
+      }
+    }
     async function refreshDevices() {
       const ins = await invoke('list_input_devices');
       const outs = await invoke('list_output_devices');

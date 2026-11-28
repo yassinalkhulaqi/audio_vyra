@@ -32,6 +32,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - Latency telemetry (buffered milliseconds) and peak level readout.
 - Drag-to-reorder effect chain and keyboard shortcuts (Space, R, M).
 - Toast notifications, focus styles and reduced-motion support.
+- Localised UI strings (English and French), a skip link, labelled canvases,
+  design tokens and a language selector.
 - Versioned preset bundles with import/export, validation and eight factory
   presets.
 - Property-style DSP tests, WAV round-trip tests and state-matrix tests.

@@ -6,11 +6,21 @@
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-<h1>AURIVO</h1>
+<a class="skip-link" href="#main-content" data-i18n="skip_to_main">Skip to main controls</a>
+<header class="app-header">
+<h1 data-i18n="app_title">AURIVO</h1>
+<div class="row">
+  <label for="ui_lang" data-i18n="language">Language</label>
+  <select id="ui_lang" aria-label="Language">
+    <option value="en">English</option>
+    <option value="fr">Français</option>
+  </select>
+</div>
+</header>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <aside class="sidebar">
   <div class="panel">
-    <h2>Transport</h2>
+    <h2 data-i18n="transport">Transport</h2>
     <div class="status" id="status">Stopped</div>
     <div class="status" id="stream_info">—</div>
     <div class="row"><label>Input</label><select id="input"></select></div>
@@ -23,9 +33,9 @@
     <div class="row"><span id="clip" class="status" style="color:#8b949e;">CLIP</span><button id="clip_reset">Reset clip</button></div>
   </div>
   <div class="panel">
-    <h2>Spectrum</h2>
-    <canvas id="spectrum" width="512" height="140"></canvas>
-    <canvas id="rms_chart" width="512" height="40"></canvas>
+    <h2 data-i18n="spectrum">Spectrum</h2>
+    <canvas id="spectrum" width="512" height="140" role="img" aria-label="FFT spectrum of the processed signal"></canvas>
+    <canvas id="rms_chart" width="512" height="40" role="img" aria-label="Recent RMS level history"></canvas>
   </div>
   <div class="panel">
     <h2>Output</h2>
@@ -33,37 +43,37 @@
     <div class="row"><label><input id="out_mute" type="checkbox" /> Mute</label></div>
   </div>
   <div class="panel">
-    <h2>Configuration</h2>
+    <h2 data-i18n="configuration">Configuration</h2>
     <div class="row"><button id="cfg_save">Save config</button><button id="cfg_load">Load config</button></div>
     <div class="status">Saved in the app config directory</div>
   </div>
   <div class="panel">
-    <h2>Session state</h2>
+    <h2 data-i18n="session_state">Session state</h2>
     <div class="row"><button id="st_dump">Dump state</button><button id="st_apply">Apply state</button></div>
     <textarea id="st_json" rows="5"></textarea>
   </div>
   <div class="panel">
-    <h2>Audio health</h2>
+    <h2 data-i18n="audio_health">Audio health</h2>
     <div class="row"><span id="audio_stats" class="status">overruns 0 · underruns 0</span><button id="stats_reset">Reset</button></div>
     <div class="row"><span id="rt_stats" class="status">skips 0/0/0/0</span><button id="rt_stats_reset">Reset</button></div>
   </div>
   <div class="panel">
-    <h2>Effects (enable / bypass)</h2>
+    <h2 data-i18n="effects">Effects (enable / bypass)</h2>
     <div class="row" id="fx_toggles" style="flex-wrap:wrap;"></div>
   </div>
   <div class="panel">
-    <h2>Effect chain</h2>
+    <h2 data-i18n="effect_chain">Effect chain</h2>
     <div id="fx_chain"></div>
   </div>
   <div class="panel">
-    <h2>Recorder</h2>
+    <h2 data-i18n="recorder">Recorder</h2>
     <div class="row"><button id="rec_start">Record</button><button id="rec_stop">Stop</button><span id="rec_state" class="status">Idle</span></div>
     <div class="row"><span id="rec_count" class="status">0 samples</span></div>
     <div class="row"><input id="rec_path" type="text" value="recording.wav" /><button id="rec_save">Save WAV</button></div>
     <div class="row"><input id="play_path" type="text" value="recording.wav" /><button id="play_btn">Play</button><button id="play_stop">Stop</button></div>
   </div>
   <div class="panel">
-    <h2>Presets</h2>
+    <h2 data-i18n="presets">Presets</h2>
     <div class="row"><input id="pr_dir" type="text" value="presets" /></div>
     <div class="row"><input id="pr_name" type="text" value="My Voice" /><button id="pr_save">Save</button></div>
     <div class="row"><select id="pr_list"></select><button id="pr_load">Load</button><button id="pr_delete">Delete</button><button id="pr_factory">Factory</button></div>
@@ -86,7 +96,7 @@
     <div id="ctl_list" class="status">No bindings</div>
   </div>
 </aside>
-<main class="cards">
+<main class="cards" id="main-content">
   <details open><summary>Parametric EQ</summary><div class="card-body"><div id="eq"></div></div></details>
   <details><summary>Pitch</summary><div class="card-body">
     <div class="row"><label>Pitch</label><input id="pitch" type="range" min="-24" max="24" step="1" value="0" /><span id="pitchval">0 st</span></div>
@@ -126,6 +136,7 @@
     <div class="row"><label>Mix</label><input id="vo_mix" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="vo_mixv">0.60</span></div>
   </div></details>
 </main>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
