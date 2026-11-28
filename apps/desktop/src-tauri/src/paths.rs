@@ -118,15 +118,30 @@ mod tests {
 
     #[test]
     fn accepts_normal_relative_paths() {
-        assert_eq!(validate_relative("presets").unwrap(), PathBuf::from("presets"));
-        assert_eq!(validate_relative("./presets/voice.json").unwrap(), PathBuf::from("./presets/voice.json"));
-        assert_eq!(validate_relative("a/b/c.wav").unwrap(), PathBuf::from("a/b/c.wav"));
+        assert_eq!(
+            validate_relative("presets").unwrap(),
+            PathBuf::from("presets")
+        );
+        assert_eq!(
+            validate_relative("./presets/voice.json").unwrap(),
+            PathBuf::from("./presets/voice.json")
+        );
+        assert_eq!(
+            validate_relative("a/b/c.wav").unwrap(),
+            PathBuf::from("a/b/c.wav")
+        );
     }
 
     #[test]
     fn rejects_traversal_and_absolute_paths() {
-        assert_eq!(validate_relative("../etc/passwd"), Err(PathError::ParentTraversal));
-        assert_eq!(validate_relative("a/../../b"), Err(PathError::ParentTraversal));
+        assert_eq!(
+            validate_relative("../etc/passwd"),
+            Err(PathError::ParentTraversal)
+        );
+        assert_eq!(
+            validate_relative("a/../../b"),
+            Err(PathError::ParentTraversal)
+        );
         assert!(validate_relative("/etc/passwd").is_err());
         assert_eq!(validate_relative(""), Err(PathError::Empty));
     }
@@ -145,7 +160,10 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         let resolved = resolve_under(&root, "presets/voice.json").unwrap();
         assert!(resolved.starts_with(&root));
-        assert_eq!(resolve_under(&root, "../escape"), Err(PathError::ParentTraversal));
+        assert_eq!(
+            resolve_under(&root, "../escape"),
+            Err(PathError::ParentTraversal)
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

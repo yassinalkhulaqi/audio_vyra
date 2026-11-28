@@ -14,11 +14,16 @@ pub struct EffectSlot {
 pub struct EffectChain {
     slots: Vec<EffectSlot>,
     pipeline: ProcessingPipeline,
+    sample_rate: u32,
 }
 
 impl EffectChain {
     pub fn new(sample_rate: u32) -> Self {
-        Self { slots: Vec::new(), pipeline: ProcessingPipeline::new(sample_rate) }
+        Self {
+            slots: Vec::new(),
+            pipeline: ProcessingPipeline::new(sample_rate),
+            sample_rate,
+        }
     }
 
     pub fn add(&mut self, name: &str, processor: Box<dyn AudioProcessor>) {
@@ -33,10 +38,46 @@ impl EffectChain {
         self.pipeline.process(samples);
     }
 
-    pub fn slots(&self) -> &[EffectSlot] { &self.slots }
-    pub fn names(&self) -> Vec<String> { self.slots.iter().map(|s| s.name.clone()).collect() }
-    pub fn len(&self) -> usize { self.slots.len() }
-    pub fn is_empty(&self) -> bool { self.slots.is_empty() }
+    /// Sample rate the current processors were built for.
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Rebuild every processor at a new device rate. Effects that expose
+    /// `rebuild_at` keep their shared parameter handles; bypass state and
+    /// chain order are re-applied to the rebuilt processors.
+    pub fn rebuild_at_rate(&mut self, sample_rate: u32) -> usize {
+        let old = self.pipeline.take();
+        let enabled: Vec<bool> = self
+            .slots
+            .iter()
+            .map(|s| s.enabled.load(Ordering::Relaxed))
+            .collect();
+        let mut rebuilt = 0usize;
+        let mut pipeline = ProcessingPipeline::new(sample_rate);
+        for (processor, was_enabled) in old.into_iter().zip(enabled.iter().copied()) {
+            let mut next = processor.rebuild_at(sample_rate).unwrap_or(processor);
+            next.set_bypass(!was_enabled);
+            pipeline.add(next);
+            rebuilt += 1;
+        }
+        self.pipeline = pipeline;
+        self.sample_rate = sample_rate;
+        rebuilt
+    }
+
+    pub fn slots(&self) -> &[EffectSlot] {
+        &self.slots
+    }
+    pub fn names(&self) -> Vec<String> {
+        self.slots.iter().map(|s| s.name.clone()).collect()
+    }
+    pub fn len(&self) -> usize {
+        self.slots.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty()
+    }
 
     pub fn index(&self, name: &str) -> Option<usize> {
         self.slots.iter().position(|s| s.name == name)
@@ -69,7 +110,9 @@ impl EffectChain {
     }
 
     pub fn move_by(&mut self, name: &str, delta: isize) -> bool {
-        let Some(i) = self.index(name) else { return false };
+        let Some(i) = self.index(name) else {
+            return false;
+        };
         let last = self.slots.len().saturating_sub(1) as isize;
         let j = (i as isize + delta).clamp(0, last) as usize;
         if i != j {
@@ -88,7 +131,9 @@ impl EffectChain {
         }
         let mut order = Vec::with_capacity(names.len());
         for name in names {
-            let Some(i) = self.slots.iter().position(|s| &s.name == name) else { return false };
+            let Some(i) = self.slots.iter().position(|s| &s.name == name) else {
+                return false;
+            };
             if order.contains(&i) {
                 return false;
             }
@@ -99,7 +144,8 @@ impl EffectChain {
             self.pipeline.take().into_iter().map(Some).collect();
         for i in order {
             self.slots.push(old_slots[i].clone());
-            self.pipeline.add(old_processors[i].take().expect("processor index verified"));
+            self.pipeline
+                .add(old_processors[i].take().expect("processor index verified"));
         }
         true
     }
@@ -108,6 +154,7 @@ impl EffectChain {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicU32;
 
     struct Dummy(&'static str, Arc<AtomicBool>);
 
@@ -118,10 +165,16 @@ mod tests {
     }
 
     impl AudioProcessor for Dummy {
-        fn name(&self) -> &'static str { self.0 }
+        fn name(&self) -> &'static str {
+            self.0
+        }
         fn process(&mut self, _samples: &mut [f32], _sr: u32) {}
-        fn bypass(&self) -> bool { self.1.load(Ordering::Relaxed) }
-        fn set_bypass(&mut self, b: bool) { self.1.store(b, Ordering::Relaxed); }
+        fn bypass(&self) -> bool {
+            self.1.load(Ordering::Relaxed)
+        }
+        fn set_bypass(&mut self, b: bool) {
+            self.1.store(b, Ordering::Relaxed);
+        }
     }
 
     #[test]
@@ -148,6 +201,75 @@ mod tests {
         assert!(chain.enabled("b"));
         assert!(chain.pipeline.bypass(1));
         assert!(!chain.pipeline.bypass(0));
+    }
+
+    struct RateAware {
+        name: &'static str,
+        rate: Arc<AtomicU32>,
+        bypass: Arc<AtomicBool>,
+    }
+
+    impl AudioProcessor for RateAware {
+        fn name(&self) -> &'static str {
+            self.name
+        }
+        fn process(&mut self, _samples: &mut [f32], _sr: u32) {}
+        fn bypass(&self) -> bool {
+            self.bypass.load(Ordering::Relaxed)
+        }
+        fn set_bypass(&mut self, b: bool) {
+            self.bypass.store(b, Ordering::Relaxed);
+        }
+        fn rebuild_at(&self, sample_rate: u32) -> Option<Box<dyn AudioProcessor>> {
+            self.rate.store(sample_rate, Ordering::Relaxed);
+            Some(Box::new(RateAware {
+                name: self.name,
+                rate: Arc::clone(&self.rate),
+                bypass: Arc::clone(&self.bypass),
+            }))
+        }
+    }
+
+    #[test]
+    fn rebuild_at_rate_preserves_order_and_bypass() {
+        let mut chain = EffectChain::new(48000);
+        let rate_a = Arc::new(AtomicU32::new(0));
+        let rate_b = Arc::new(AtomicU32::new(0));
+        chain.add(
+            "a",
+            Box::new(RateAware {
+                name: "a",
+                rate: rate_a.clone(),
+                bypass: Arc::new(AtomicBool::new(false)),
+            }),
+        );
+        chain.add(
+            "b",
+            Box::new(RateAware {
+                name: "b",
+                rate: rate_b.clone(),
+                bypass: Arc::new(AtomicBool::new(false)),
+            }),
+        );
+        assert!(chain.set_enabled("a", false));
+        assert_eq!(chain.rebuild_at_rate(96000), 2);
+        assert_eq!(chain.sample_rate(), 96000);
+        assert_eq!(chain.names(), ["a", "b"]);
+        assert!(!chain.enabled("a"));
+        assert!(chain.enabled("b"));
+        assert_eq!(rate_a.load(Ordering::Relaxed), 96000);
+        assert_eq!(rate_b.load(Ordering::Relaxed), 96000);
+        assert!(chain.pipeline.bypass(0));
+        assert!(!chain.pipeline.bypass(1));
+    }
+
+    #[test]
+    fn rebuild_at_rate_handles_unsupported_processors() {
+        let mut chain = EffectChain::new(44100);
+        chain.add("dummy", Box::new(Dummy::new("dummy")));
+        assert_eq!(chain.rebuild_at_rate(48000), 1);
+        assert_eq!(chain.sample_rate(), 48000);
+        assert_eq!(chain.names(), ["dummy"]);
     }
 
     #[test]

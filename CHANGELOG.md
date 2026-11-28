@@ -16,6 +16,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - Reordering effects no longer desynchronises bypass flags.
 - `AudioProcessor::bypass()` reports the real state for every effect.
 - Resampling happens on the mono stream before channel expansion.
+- Effect processors are rebuilt at the real device sample rate on stream
+  start, preserving shared handles, chain order and bypass states.
 - WAV playback adapts the file's sample rate and channel count.
 - Denormal flushing no longer discards audible low-level audio.
 - Compressor and gate time constants and ratios are sanitised.
@@ -34,6 +36,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - Toast notifications, focus styles and reduced-motion support.
 - Versioned preset bundles with import/export, validation and eight factory
   presets.
+- Windowed-sinc anti-alias filtering before downsampling, enabled
+  automatically when the device rates differ.
 - Property-style DSP tests, WAV round-trip tests and state-matrix tests.
 - Architecture decision records and contributor documentation.
 

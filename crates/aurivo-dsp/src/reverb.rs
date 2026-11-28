@@ -2,9 +2,9 @@
 //! all-pass filters in series. Room size controls feedback, damping controls
 //! high-frequency absorption in the comb feedback path.
 
-use std::sync::{Arc, Mutex};
 use crate::denormal::flush;
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct ReverbParams {
@@ -16,7 +16,12 @@ pub struct ReverbParams {
 
 impl Default for ReverbParams {
     fn default() -> Self {
-        Self { room_size: 0.6, damp: 0.4, wet: 0.25, dry: 0.85 }
+        Self {
+            room_size: 0.6,
+            damp: 0.4,
+            wet: 0.25,
+            dry: 0.85,
+        }
     }
 }
 
@@ -29,7 +34,11 @@ struct Comb {
 
 impl Comb {
     fn new(len: usize) -> Self {
-        Self { buffer: vec![0.0; len.max(1)], index: 0, filtered: 0.0 }
+        Self {
+            buffer: vec![0.0; len.max(1)],
+            index: 0,
+            filtered: 0.0,
+        }
     }
 
     fn process(&mut self, input: f32, feedback: f32, damp: f32) -> f32 {
@@ -54,7 +63,10 @@ struct Allpass {
 
 impl Allpass {
     fn new(len: usize) -> Self {
-        Self { buffer: vec![0.0; len.max(1)], index: 0 }
+        Self {
+            buffer: vec![0.0; len.max(1)],
+            index: 0,
+        }
     }
 
     fn process(&mut self, input: f32, feedback: f32) -> f32 {
@@ -108,6 +120,31 @@ impl Reverb {
         let reverb = Self::new(sample_rate);
         let handle = reverb.params.handle();
         (reverb, handle)
+    }
+
+    /// Rebuild at a new rate with the same parameter handle. Comb and all-pass
+    /// lengths scale with the rate; the tail state is intentionally reset.
+    pub fn from_shared(handle: Arc<Mutex<ReverbParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+        let scale = sample_rate as f32 / 44100.0;
+        let combs = Self::COMB_LENGTHS
+            .iter()
+            .map(|&len| Comb::new((len as f32 * scale).max(8.0) as usize))
+            .collect();
+        let allpasses = Self::ALLPASS_LENGTHS
+            .iter()
+            .map(|&len| Allpass::new((len as f32 * scale).max(4.0) as usize))
+            .collect();
+        Self {
+            combs,
+            allpasses,
+            params: RtParam::new(handle, params),
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
     }
 
     pub fn set_bypass(&mut self, bypass: bool) {

@@ -2,9 +2,9 @@
 //! A fixed circular buffer (2 seconds) holds the delay line so the delay time
 //! can be changed at control rate without reallocating in the audio thread.
 
-use std::sync::{Arc, Mutex};
 use crate::denormal::flush;
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct DelayParams {
@@ -16,7 +16,12 @@ pub struct DelayParams {
 
 impl Default for DelayParams {
     fn default() -> Self {
-        Self { time_ms: 300.0, feedback: 0.35, mix: 0.3, damp: 0.2 }
+        Self {
+            time_ms: 300.0,
+            feedback: 0.35,
+            mix: 0.3,
+            damp: 0.2,
+        }
     }
 }
 
@@ -51,6 +56,28 @@ impl Delay {
         let delay = Self::new(sample_rate);
         let handle = delay.params.handle();
         (delay, handle)
+    }
+
+    /// Rebuild the processor at a new sample rate while keeping the exact same
+    /// shared parameter handle. Used when the audio device rate is discovered.
+    pub fn from_shared(handle: Arc<Mutex<DelayParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+        let max_delay = (sample_rate as f32 * 2.0) as usize;
+        Self {
+            buffer: vec![0.0; max_delay.max(8)],
+            write: 0,
+            filtered: 0.0,
+            sample_rate: sample_rate as f32,
+            params: RtParam::new(handle, params),
+            bypass: false,
+        }
+    }
+
+    pub fn params_handle(&self) -> Arc<Mutex<DelayParams>> {
+        self.params.handle()
+    }
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
     }
 
     pub fn set_bypass(&mut self, bypass: bool) {
@@ -88,8 +115,7 @@ impl Delay {
             (p.time_ms, p.feedback, p.mix, p.damp)
         };
         let len = self.buffer.len();
-        let delay_samples = ((time_ms * self.sample_rate / 1000.0) as usize)
-            .clamp(1, len - 1);
+        let delay_samples = ((time_ms * self.sample_rate / 1000.0) as usize).clamp(1, len - 1);
         let feedback = feedback.clamp(0.0, 0.98);
         let mix = mix.clamp(0.0, 1.0);
         let damp = damp.clamp(0.0, 1.0);

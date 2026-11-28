@@ -2,8 +2,8 @@
 //! vibrato. Chorus/flanger/vibrato use a modulated delay line; the phaser
 //! uses a cascade of first-order all-pass filters whose coefficient sweeps.
 
-use std::sync::{Arc, Mutex};
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct ModulationParams {
@@ -16,7 +16,13 @@ pub struct ModulationParams {
 
 impl Default for ModulationParams {
     fn default() -> Self {
-        Self { mode: 0, rate_hz: 1.5, depth: 0.4, feedback: 0.3, mix: 0.5 }
+        Self {
+            mode: 0,
+            rate_hz: 1.5,
+            depth: 0.4,
+            feedback: 0.3,
+            mix: 0.5,
+        }
     }
 }
 
@@ -52,6 +58,24 @@ impl Modulation {
         let fx = Self::new(sample_rate);
         let handle = fx.params.handle();
         (fx, handle)
+    }
+
+    /// Rebuild at a new rate with the same parameter handle.
+    pub fn from_shared(handle: Arc<Mutex<ModulationParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+        Self {
+            buffer: vec![0.0; (sample_rate as f32 * 0.1) as usize + 8],
+            write: 0,
+            phase: 0.0,
+            allpass: vec![0.0; 4],
+            sample_rate: sample_rate as f32,
+            params: RtParam::new(handle, params),
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
     }
 
     pub fn set_bypass(&mut self, bypass: bool) {
@@ -125,7 +149,11 @@ impl Modulation {
                 let delay = ((delay_ms * self.sample_rate / 1000.0) as usize).clamp(1, len - 1);
                 let read = (self.write + len - delay) % len;
                 let delayed = self.buffer[read];
-                let stored = if mode == 1 { input + feedback * delayed } else { input };
+                let stored = if mode == 1 {
+                    input + feedback * delayed
+                } else {
+                    input
+                };
                 self.buffer[self.write] = stored;
                 self.write = (self.write + 1) % len;
                 delayed

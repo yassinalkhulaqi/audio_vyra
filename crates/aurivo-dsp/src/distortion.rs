@@ -2,8 +2,8 @@
 //! bitcrushing (sample-and-hold decimation + quantization), with a post-tone
 //! filter and wet/dry mix. All parameters live in a shared handle.
 
-use std::sync::{Arc, Mutex};
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct DistortionParams {
@@ -17,7 +17,14 @@ pub struct DistortionParams {
 
 impl Default for DistortionParams {
     fn default() -> Self {
-        Self { mode: 0, drive_db: 12.0, tone: 0.6, mix: 0.5, downsample: 1.0, bit_depth: 8.0 }
+        Self {
+            mode: 0,
+            drive_db: 12.0,
+            tone: 0.6,
+            mix: 0.5,
+            downsample: 1.0,
+            bit_depth: 8.0,
+        }
     }
 }
 
@@ -51,6 +58,24 @@ impl Distortion {
         (dist, handle)
     }
 
+    /// Rebuild with the same parameter handle. Distortion is sample-rate
+    /// agnostic, but this keeps the effect interchangeable in a rate rebuild.
+    pub fn from_shared(handle: Arc<Mutex<DistortionParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+        let _ = sample_rate;
+        Self {
+            params: RtParam::new(handle, params),
+            hold_counter: 0.0,
+            held: 0.0,
+            tone_state: 0.0,
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }
@@ -82,7 +107,11 @@ impl Distortion {
             1 => x.clamp(-1.0, 1.0),
             2 => {
                 let a = x.abs();
-                if a < 1e-9 { 0.0 } else { x.signum() * (1.0 - (-4.0 * a).exp()) }
+                if a < 1e-9 {
+                    0.0
+                } else {
+                    x.signum() * (1.0 - (-4.0 * a).exp())
+                }
             }
             _ => x.tanh(),
         }

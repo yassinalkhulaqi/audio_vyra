@@ -2,9 +2,9 @@
 //! bank and tremolo. Formant targets are the classic F1/F2/F3 frequencies of
 //! five vowels and can be morphed continuously by a fractional vowel index.
 
-use std::sync::{Arc, Mutex};
-use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::denormal::flush;
+use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct VocalParams {
@@ -17,7 +17,13 @@ pub struct VocalParams {
 
 impl Default for VocalParams {
     fn default() -> Self {
-        Self { mode: 0, carrier_hz: 40.0, vowel: 0.0, depth: 0.6, mix: 0.6 }
+        Self {
+            mode: 0,
+            carrier_hz: 40.0,
+            vowel: 0.0,
+            depth: 0.6,
+            mix: 0.6,
+        }
     }
 }
 
@@ -117,6 +123,31 @@ impl Vocal {
         let fx = Self::new(sample_rate);
         let handle = fx.params.handle();
         (fx, handle)
+    }
+
+    /// Rebuild at a new rate with the same parameter handle. Formant filters
+    /// are tuned for the new rate; phase and hold state are reset.
+    pub fn from_shared(handle: Arc<Mutex<VocalParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+        let sr = sample_rate as f32;
+        let f = FORMANT_A[0];
+        Self {
+            filters: [
+                Bandpass::new(f[0], 8.0, sr),
+                Bandpass::new(f[1], 10.0, sr),
+                Bandpass::new(f[2], 12.0, sr),
+            ],
+            phase: 0.0,
+            hold_counter: 0.0,
+            held_amplitude: 0.0,
+            sample_rate: sr,
+            params: RtParam::new(handle, params),
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
     }
 
     pub fn set_bypass(&mut self, bypass: bool) {

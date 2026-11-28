@@ -60,6 +60,10 @@ impl PeakLimiter {
         &self.params
     }
 
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::with_params(sample_rate, self.params.clone())
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }
@@ -89,7 +93,11 @@ impl PeakLimiter {
         for sample in samples.iter_mut() {
             let input = *sample;
             let level = input.abs();
-            let coeff = if level > self.envelope { attack } else { release };
+            let coeff = if level > self.envelope {
+                attack
+            } else {
+                release
+            };
             self.envelope = flush(coeff * self.envelope + (1.0 - coeff) * level);
 
             let target = if self.envelope > threshold {
@@ -109,7 +117,11 @@ impl PeakLimiter {
 
 fn envelope_coefficient(sample_rate: f32, ms: f32) -> f32 {
     let ms = safe_ms(ms);
-    if ms <= 0.0 { 0.0 } else { (-1.0 / (sample_rate * ms / 1000.0)).exp() }
+    if ms <= 0.0 {
+        0.0
+    } else {
+        (-1.0 / (sample_rate * ms / 1000.0)).exp()
+    }
 }
 
 #[cfg(test)]

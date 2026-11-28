@@ -20,12 +20,24 @@ fn state_captures_chain_and_bypass() {
 fn apply_state_restores_chain_bypass_and_eq_band_count() {
     let engine = AudioEngine::new();
     assert!(engine.set_effect_enabled("vocal", false));
-    let reordered: Vec<String> = ["gain", "gate", "compressor", "highpass", "delay", "reverb",
-        "distortion", "modulation", "eq", "pitch", "vocal", "limiter"]
-        .iter()
-        .rev()
-        .map(|s| s.to_string())
-        .collect();
+    let reordered: Vec<String> = [
+        "gain",
+        "gate",
+        "compressor",
+        "highpass",
+        "delay",
+        "reverb",
+        "distortion",
+        "modulation",
+        "eq",
+        "pitch",
+        "vocal",
+        "limiter",
+    ]
+    .iter()
+    .rev()
+    .map(|s| s.to_string())
+    .collect();
 
     let mut snapshot = engine.state();
     snapshot.chain = reordered.clone();
