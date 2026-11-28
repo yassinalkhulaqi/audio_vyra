@@ -71,12 +71,23 @@ fn highpass_attenuates_low_frequency() {
 #[test]
 fn delay_produces_echo_tail() {
     let (mut d, h) = Delay::shared(48000);
-    Delay::update(&h, DelayParams { time_ms: 5.0, feedback: 0.6, mix: 1.0, damp: 0.0 });
+    Delay::update(
+        &h,
+        DelayParams {
+            time_ms: 5.0,
+            feedback: 0.6,
+            mix: 1.0,
+            damp: 0.0,
+        },
+    );
     let mut buf = vec![0.0f32; 2048];
     buf[0] = 1.0;
     d.process(&mut buf);
     assert_finite(&buf);
-    assert!(buf.iter().skip(300).any(|&s| s.abs() > 1e-4), "no echo tail");
+    assert!(
+        buf.iter().skip(300).any(|&s| s.abs() > 1e-4),
+        "no echo tail"
+    );
 }
 
 #[test]
@@ -86,13 +97,26 @@ fn reverb_produces_tail() {
     buf[0] = 1.0;
     r.process(&mut buf);
     assert_finite(&buf);
-    assert!(buf.iter().skip(1000).any(|&s| s.abs() > 1e-5), "no reverb tail");
+    assert!(
+        buf.iter().skip(1000).any(|&s| s.abs() > 1e-5),
+        "no reverb tail"
+    );
 }
 
 #[test]
 fn distortion_stays_bounded() {
     let (mut fx, h) = Distortion::shared(48000);
-    Distortion::update(&h, DistortionParams { mode: 1, drive_db: 24.0, tone: 0.5, mix: 1.0, downsample: 1.0, bit_depth: 16.0 });
+    Distortion::update(
+        &h,
+        DistortionParams {
+            mode: 1,
+            drive_db: 24.0,
+            tone: 0.5,
+            mix: 1.0,
+            downsample: 1.0,
+            bit_depth: 16.0,
+        },
+    );
     let mut buf = vec![0.95f32; 1024];
     fx.process(&mut buf);
     assert_finite(&buf);
@@ -102,22 +126,50 @@ fn distortion_stays_bounded() {
 #[test]
 fn modulation_changes_signal() {
     let (mut fx, h) = Modulation::shared(48000);
-    Modulation::update(&h, ModulationParams { mode: 3, rate_hz: 2.0, depth: 0.8, feedback: 0.0, mix: 1.0 });
+    Modulation::update(
+        &h,
+        ModulationParams {
+            mode: 3,
+            rate_hz: 2.0,
+            depth: 0.8,
+            feedback: 0.0,
+            mix: 1.0,
+        },
+    );
     let mut buf = sine(48000, 440.0, 4096);
     let original = buf.clone();
     fx.process(&mut buf);
     assert_finite(&buf);
-    assert!(buf.iter().zip(original.iter()).any(|(a, b)| (a - b).abs() > 1e-3));
+    assert!(buf
+        .iter()
+        .zip(original.iter())
+        .any(|(a, b)| (a - b).abs() > 1e-3));
 }
 
 #[test]
 fn eq_bands_can_be_added_edited_removed() {
     let (mut fx, h) = ParametricEq::shared(48000);
     let initial = aurivo_dsp::eq::snapshot(&h).len();
-    let band = EqBand { kind: EqFilterKind::Peaking, frequency: 1000.0, q: 1.0, gain_db: 6.0, enabled: true };
+    let band = EqBand {
+        kind: EqFilterKind::Peaking,
+        frequency: 1000.0,
+        q: 1.0,
+        gain_db: 6.0,
+        enabled: true,
+    };
     aurivo_dsp::eq::add_band(&h, band);
     assert_eq!(aurivo_dsp::eq::snapshot(&h).len(), initial + 1);
-    aurivo_dsp::eq::set_band(&h, 0, EqBand { kind: EqFilterKind::Peaking, frequency: 1000.0, q: 1.0, gain_db: -3.0, enabled: true });
+    aurivo_dsp::eq::set_band(
+        &h,
+        0,
+        EqBand {
+            kind: EqFilterKind::Peaking,
+            frequency: 1000.0,
+            q: 1.0,
+            gain_db: -3.0,
+            enabled: true,
+        },
+    );
     assert!((aurivo_dsp::eq::snapshot(&h)[0].gain_db + 3.0).abs() < 1e-6);
     let mut buf = sine(48000, 1000.0, 2048);
     fx.process(&mut buf);

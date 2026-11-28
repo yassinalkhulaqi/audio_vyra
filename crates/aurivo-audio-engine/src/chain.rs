@@ -18,7 +18,10 @@ pub struct EffectChain {
 
 impl EffectChain {
     pub fn new(sample_rate: u32) -> Self {
-        Self { slots: Vec::new(), pipeline: ProcessingPipeline::new(sample_rate) }
+        Self {
+            slots: Vec::new(),
+            pipeline: ProcessingPipeline::new(sample_rate),
+        }
     }
 
     pub fn add(&mut self, name: &str, processor: Box<dyn AudioProcessor>) {
@@ -33,10 +36,18 @@ impl EffectChain {
         self.pipeline.process(samples);
     }
 
-    pub fn slots(&self) -> &[EffectSlot] { &self.slots }
-    pub fn names(&self) -> Vec<String> { self.slots.iter().map(|s| s.name.clone()).collect() }
-    pub fn len(&self) -> usize { self.slots.len() }
-    pub fn is_empty(&self) -> bool { self.slots.is_empty() }
+    pub fn slots(&self) -> &[EffectSlot] {
+        &self.slots
+    }
+    pub fn names(&self) -> Vec<String> {
+        self.slots.iter().map(|s| s.name.clone()).collect()
+    }
+    pub fn len(&self) -> usize {
+        self.slots.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.slots.is_empty()
+    }
 
     pub fn index(&self, name: &str) -> Option<usize> {
         self.slots.iter().position(|s| s.name == name)
@@ -69,7 +80,9 @@ impl EffectChain {
     }
 
     pub fn move_by(&mut self, name: &str, delta: isize) -> bool {
-        let Some(i) = self.index(name) else { return false };
+        let Some(i) = self.index(name) else {
+            return false;
+        };
         let last = self.slots.len().saturating_sub(1) as isize;
         let j = (i as isize + delta).clamp(0, last) as usize;
         if i != j {
@@ -88,7 +101,9 @@ impl EffectChain {
         }
         let mut order = Vec::with_capacity(names.len());
         for name in names {
-            let Some(i) = self.slots.iter().position(|s| &s.name == name) else { return false };
+            let Some(i) = self.slots.iter().position(|s| &s.name == name) else {
+                return false;
+            };
             if order.contains(&i) {
                 return false;
             }
@@ -99,7 +114,8 @@ impl EffectChain {
             self.pipeline.take().into_iter().map(Some).collect();
         for i in order {
             self.slots.push(old_slots[i].clone());
-            self.pipeline.add(old_processors[i].take().expect("processor index verified"));
+            self.pipeline
+                .add(old_processors[i].take().expect("processor index verified"));
         }
         true
     }
@@ -118,10 +134,16 @@ mod tests {
     }
 
     impl AudioProcessor for Dummy {
-        fn name(&self) -> &'static str { self.0 }
+        fn name(&self) -> &'static str {
+            self.0
+        }
         fn process(&mut self, _samples: &mut [f32], _sr: u32) {}
-        fn bypass(&self) -> bool { self.1.load(Ordering::Relaxed) }
-        fn set_bypass(&mut self, b: bool) { self.1.store(b, Ordering::Relaxed); }
+        fn bypass(&self) -> bool {
+            self.1.load(Ordering::Relaxed)
+        }
+        fn set_bypass(&mut self, b: bool) {
+            self.1.store(b, Ordering::Relaxed);
+        }
     }
 
     #[test]

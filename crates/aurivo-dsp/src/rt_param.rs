@@ -130,7 +130,13 @@ mod tests {
         let shared = Arc::new(Mutex::new(Params { gain: 0.0, mode: 0 }));
         assert!(try_update(&shared, Params { gain: 4.0, mode: 2 }));
         assert_eq!(
-            try_snapshot(&shared, Params { gain: -1.0, mode: -1 }),
+            try_snapshot(
+                &shared,
+                Params {
+                    gain: -1.0,
+                    mode: -1
+                }
+            ),
             Params { gain: 4.0, mode: 2 }
         );
     }

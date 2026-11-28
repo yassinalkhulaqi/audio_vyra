@@ -70,6 +70,17 @@ Automation routes add an LFO offset to a base parameter value. Removing a route
 or pressing **Clear all** restores the base value. Controllers scale an incoming
 0..1 value into a parameter range; one controller can drive several targets.
 
+## A/B compare and history
+
+A complete session state can be saved to either A/B slot and recalled instantly,
+or blended with a crossfade slider. Numeric parameters interpolate while chain
+order and bypass switches change at the midpoint. Undo/redo keeps the last 32
+checkpoints of full state, including effect order and EQ bands.
+
+When reviewing a recording, latency compensation converts the buffered-latency
+estimate into a whole-sample offset so the recorded file lines up with what was
+monitored.
+
 ## Keyboard shortcuts
 
 | Key | Action |
