@@ -15,7 +15,12 @@ pub struct RecorderState {
 
 impl RecorderState {
     pub fn new(sample_rate: u32, channels: u16) -> Self {
-        Self { recording: false, samples: Vec::new(), sample_rate, channels }
+        Self {
+            recording: false,
+            samples: Vec::new(),
+            sample_rate,
+            channels,
+        }
     }
 
     pub fn start(&mut self) {
@@ -78,12 +83,16 @@ pub fn write_wav<P: AsRef<Path>>(
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> io::Result<u16> {
-    let slice = bytes.get(offset..offset + 2).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "truncated WAV"))?;
+    let slice = bytes
+        .get(offset..offset + 2)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "truncated WAV"))?;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> io::Result<u32> {
-    let slice = bytes.get(offset..offset + 4).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "truncated WAV"))?;
+    let slice = bytes
+        .get(offset..offset + 4)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "truncated WAV"))?;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
@@ -97,7 +106,10 @@ pub fn read_wav<P: AsRef<Path>>(path: P) -> io::Result<DecodedWav> {
     let mut bytes = Vec::new();
     File::open(path)?.read_to_end(&mut bytes)?;
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a RIFF/WAVE file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "not a RIFF/WAVE file",
+        ));
     }
 
     let mut pos = 12usize;
@@ -127,7 +139,8 @@ pub fn read_wav<P: AsRef<Path>>(path: P) -> io::Result<DecodedWav> {
         pos = body + size + (size & 1);
     }
 
-    let (start, size) = data.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no data chunk"))?;
+    let (start, size) =
+        data.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no data chunk"))?;
     let end = start + size;
     let mut samples = Vec::new();
 
@@ -143,13 +156,23 @@ pub fn read_wav<P: AsRef<Path>>(path: P) -> io::Result<DecodedWav> {
         (3, 32) => {
             let mut i = start;
             while i + 4 <= end {
-                let bits32 = u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+                let bits32 =
+                    u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
                 samples.push(f32::from_bits(bits32));
                 i += 4;
             }
         }
-        _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unsupported WAV format")),
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "unsupported WAV format",
+            ))
+        }
     }
 
-    Ok(DecodedWav { samples, sample_rate, channels: channels.max(1) })
+    Ok(DecodedWav {
+        samples,
+        sample_rate,
+        channels: channels.max(1),
+    })
 }

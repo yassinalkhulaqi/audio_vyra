@@ -2,9 +2,9 @@
 //! all-pass filters in series. Room size controls feedback, damping controls
 //! high-frequency absorption in the comb feedback path.
 
-use std::sync::{Arc, Mutex};
 use crate::denormal::flush;
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct ReverbParams {
@@ -16,7 +16,12 @@ pub struct ReverbParams {
 
 impl Default for ReverbParams {
     fn default() -> Self {
-        Self { room_size: 0.6, damp: 0.4, wet: 0.25, dry: 0.85 }
+        Self {
+            room_size: 0.6,
+            damp: 0.4,
+            wet: 0.25,
+            dry: 0.85,
+        }
     }
 }
 
@@ -29,7 +34,11 @@ struct Comb {
 
 impl Comb {
     fn new(len: usize) -> Self {
-        Self { buffer: vec![0.0; len.max(1)], index: 0, filtered: 0.0 }
+        Self {
+            buffer: vec![0.0; len.max(1)],
+            index: 0,
+            filtered: 0.0,
+        }
     }
 
     fn process(&mut self, input: f32, feedback: f32, damp: f32) -> f32 {
@@ -54,7 +63,10 @@ struct Allpass {
 
 impl Allpass {
     fn new(len: usize) -> Self {
-        Self { buffer: vec![0.0; len.max(1)], index: 0 }
+        Self {
+            buffer: vec![0.0; len.max(1)],
+            index: 0,
+        }
     }
 
     fn process(&mut self, input: f32, feedback: f32) -> f32 {

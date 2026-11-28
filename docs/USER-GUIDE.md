@@ -70,6 +70,12 @@ Automation routes add an LFO offset to a base parameter value. Removing a route
 or pressing **Clear all** restores the base value. Controllers scale an incoming
 0..1 value into a parameter range; one controller can drive several targets.
 
+An automation route can follow a tempo instead of a free rate. Set the master
+BPM, then choose a musical division (1/1, 1/2, 1/4, 1/8, 1/16 or dotted 1/8) for
+each route; the LFO rate becomes `BPM / 60 / beats-per-cycle`. Clearing sync
+restores the route's original free-running rate. This pairs with MIDI tap tempo
+so a footswitch can drive the whole modulation section.
+
 ## Keyboard shortcuts
 
 | Key | Action |

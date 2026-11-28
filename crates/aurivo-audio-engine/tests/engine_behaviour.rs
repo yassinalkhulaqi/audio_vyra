@@ -57,8 +57,20 @@ fn reorder_then_apply_state_is_idempotent() {
 fn eq_band_edges() {
     let engine = AudioEngine::new();
     let bands = vec![
-        EqBandInfo { kind: 0, frequency: 20.0, q: 0.1, gain_db: -18.0, enabled: false },
-        EqBandInfo { kind: 4, frequency: 20000.0, q: 18.0, gain_db: 18.0, enabled: true },
+        EqBandInfo {
+            kind: 0,
+            frequency: 20.0,
+            q: 0.1,
+            gain_db: -18.0,
+            enabled: false,
+        },
+        EqBandInfo {
+            kind: 4,
+            frequency: 20000.0,
+            q: 18.0,
+            gain_db: 18.0,
+            enabled: true,
+        },
     ];
     let mut state = engine.state();
     state.eq_bands = bands.clone();

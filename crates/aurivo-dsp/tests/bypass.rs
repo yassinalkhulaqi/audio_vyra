@@ -5,7 +5,9 @@ fn pipeline_bypass_reports_the_real_state() {
     let mut pipeline = ProcessingPipeline::new(48000);
     pipeline.add(Box::new(Gain::new(0.0)));
     pipeline.add(Box::new(NoiseGate::new(-40.0, 5.0, 50.0, 48000.0)));
-    pipeline.add(Box::new(Compressor::new(-18.0, 3.0, 10.0, 100.0, 2.0, 48000.0)));
+    pipeline.add(Box::new(Compressor::new(
+        -18.0, 3.0, 10.0, 100.0, 2.0, 48000.0,
+    )));
     pipeline.add(Box::new(Biquad::new_highpass(80.0, 0.707, 48000.0)));
 
     for i in 0..pipeline.len() {
@@ -32,6 +34,8 @@ fn pipeline_move_by_shifts_instead_of_swapping() {
 struct Named(&'static str);
 
 impl AudioProcessor for Named {
-    fn name(&self) -> &'static str { self.0 }
+    fn name(&self) -> &'static str {
+        self.0
+    }
     fn process(&mut self, _samples: &mut [f32], _sr: u32) {}
 }
