@@ -20,7 +20,7 @@ pub mod validate;
 pub mod vocal;
 
 pub use analysis::SpectrumAnalyzer;
-pub use automation::{AutomationBank, AutomationRoute, Lfo, LfoShape};
+pub use automation::{AutomationBank, AutomationRoute, BpmDivision, Lfo, LfoShape};
 pub use compressor::Compressor;
 pub use delay::{Delay, DelayParams};
 pub use distortion::{Distortion, DistortionParams};

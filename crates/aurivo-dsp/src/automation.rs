@@ -80,7 +80,21 @@ impl Lfo {
         self.shape = shape;
     }
     pub fn set_rate(&mut self, rate: f32) {
-        self.rate_hz = rate.clamp(0.01, 40.0);
+        self.rate_hz = if rate.is_finite() {
+            rate.clamp(0.01, 40.0)
+        } else {
+            1.0
+        };
+    }
+
+    /// Convert a tempo and a musical division into cycles per second.
+    pub fn set_rate_from_bpm(&mut self, bpm: f32, division: BpmDivision) {
+        let bpm = if bpm.is_finite() && bpm > 0.0 {
+            bpm.clamp(20.0, 300.0)
+        } else {
+            120.0
+        };
+        self.set_rate(bpm / 60.0 / division.beats());
     }
     pub fn set_depth(&mut self, depth: f32) {
         self.depth = if depth.is_finite() {
@@ -136,11 +150,50 @@ impl Lfo {
     }
 }
 
+/// Musical division used when an LFO follows a tempo instead of free Hz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BpmDivision {
+    Whole,
+    Half,
+    #[default]
+    Quarter,
+    Eighth,
+    Sixteenth,
+    DottedEighth,
+}
+
+impl BpmDivision {
+    /// Number of beats in one LFO cycle.
+    pub fn beats(self) -> f32 {
+        match self {
+            Self::Whole => 4.0,
+            Self::Half => 2.0,
+            Self::Quarter => 1.0,
+            Self::Eighth => 0.5,
+            Self::Sixteenth => 0.25,
+            Self::DottedEighth => 0.75,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Whole => "1/1",
+            Self::Half => "1/2",
+            Self::Quarter => "1/4",
+            Self::Eighth => "1/8",
+            Self::Sixteenth => "1/16",
+            Self::DottedEighth => "1/8.",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AutomationRoute {
     pub target: String,
     pub lfo: Lfo,
     pub enabled: bool,
+    bpm_division: Option<BpmDivision>,
+    free_rate: f32,
 }
 
 impl AutomationRoute {
@@ -149,6 +202,32 @@ impl AutomationRoute {
             target: target.to_string(),
             lfo: Lfo::new(shape, rate, depth),
             enabled: true,
+            bpm_division: None,
+            free_rate: rate,
+        }
+    }
+
+    /// Follow `bpm` at a musical division. `None` restores the free rate.
+    pub fn set_bpm_sync(&mut self, bpm: f32, division: Option<BpmDivision>) {
+        match division {
+            Some(division) => {
+                if self.bpm_division.is_none() {
+                    self.free_rate = self.lfo.rate();
+                }
+                self.lfo.set_rate_from_bpm(bpm, division);
+            }
+            None => self.lfo.set_rate(self.free_rate),
+        }
+        self.bpm_division = division;
+    }
+
+    pub fn bpm_division(&self) -> Option<BpmDivision> {
+        self.bpm_division
+    }
+
+    pub fn sync_to_bpm(&mut self, bpm: f32) {
+        if let Some(division) = self.bpm_division {
+            self.lfo.set_rate_from_bpm(bpm, division);
         }
     }
 
@@ -165,14 +244,50 @@ impl AutomationRoute {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct AutomationBank {
     routes: Vec<AutomationRoute>,
+    bpm: f32,
+}
+
+impl Default for AutomationBank {
+    fn default() -> Self {
+        Self {
+            routes: Vec::new(),
+            bpm: 120.0,
+        }
+    }
 }
 
 impl AutomationBank {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Master tempo used by every BPM-synced route.
+    pub fn bpm(&self) -> f32 {
+        self.bpm
+    }
+
+    pub fn set_bpm(&mut self, bpm: f32) {
+        self.bpm = if bpm.is_finite() && bpm > 0.0 {
+            bpm.clamp(20.0, 300.0)
+        } else {
+            120.0
+        };
+        for route in &mut self.routes {
+            route.sync_to_bpm(self.bpm);
+        }
+    }
+
+    /// Put a route under tempo control at a musical division.
+    pub fn sync_route(&mut self, target: &str, division: Option<BpmDivision>) -> bool {
+        if let Some(route) = self.routes.iter_mut().find(|r| r.target == target) {
+            route.set_bpm_sync(self.bpm, division);
+            true
+        } else {
+            false
+        }
     }
 
     pub fn add(&mut self, route: AutomationRoute) {

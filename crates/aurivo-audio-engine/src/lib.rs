@@ -13,7 +13,7 @@ pub mod state;
 use audio_path::{adapt_playback, mono_ring_capacity, prepare_output_frames, StreamFormat};
 use aurivo_core::{AurivoError, LevelMeter, Result};
 use aurivo_dsp::eq as eq_ops;
-use aurivo_dsp::{AutomationBank, AutomationRoute, LfoShape};
+use aurivo_dsp::{AutomationBank, AutomationRoute, BpmDivision, LfoShape};
 use aurivo_dsp::{
     Biquad, Compressor, Delay, DelayParams, Distortion, DistortionParams, EqBand, EqFilterKind,
     EqParams, LevelMeterProcessor, Modulation, ModulationParams, NoiseGate, ParametricEq,
@@ -899,6 +899,62 @@ impl AudioEngine {
             bases.insert(target.to_string(), base);
         }
         true
+    }
+
+    /// Set the tempo shared by all BPM-synced automation routes.
+    pub fn set_automation_bpm(&self, bpm: f32) {
+        if let Ok(mut bank) = self.automation.lock() {
+            bank.set_bpm(bpm);
+        }
+    }
+
+    pub fn automation_bpm(&self) -> f32 {
+        self.automation
+            .lock()
+            .map(|bank| bank.bpm())
+            .unwrap_or(120.0)
+    }
+
+    /// `-1` selects free-running rate; 0..5 select Whole..DottedEighth.
+    pub fn sync_automation_to_bpm(&self, target: &str, division: i32) -> bool {
+        let division = match division {
+            -1 => None,
+            0 => Some(BpmDivision::Whole),
+            1 => Some(BpmDivision::Half),
+            2 => Some(BpmDivision::Quarter),
+            3 => Some(BpmDivision::Eighth),
+            4 => Some(BpmDivision::Sixteenth),
+            5 => Some(BpmDivision::DottedEighth),
+            _ => return false,
+        };
+        match self.automation.lock() {
+            Ok(mut bank) => bank.sync_route(target, division),
+            Err(_) => false,
+        }
+    }
+
+    /// Per-route sync state for the UI: target, division index (-1 = free),
+    /// and the effective LFO rate in Hz.
+    pub fn automation_sync_info(&self) -> Vec<(String, i32, f32)> {
+        match self.automation.lock() {
+            Ok(bank) => bank
+                .routes()
+                .iter()
+                .map(|route| {
+                    let division = match route.bpm_division() {
+                        None => -1,
+                        Some(BpmDivision::Whole) => 0,
+                        Some(BpmDivision::Half) => 1,
+                        Some(BpmDivision::Quarter) => 2,
+                        Some(BpmDivision::Eighth) => 3,
+                        Some(BpmDivision::Sixteenth) => 4,
+                        Some(BpmDivision::DottedEighth) => 5,
+                    };
+                    (route.target.clone(), division, route.lfo.rate())
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        }
     }
 
     pub fn remove_automation(&self, target: &str) -> bool {
