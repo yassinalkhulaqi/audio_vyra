@@ -34,8 +34,16 @@ stream and latency stays low. Per-channel processing is a future feature.
 
 Devices that do not run at 48 kHz are resampled with a linear interpolator on
 the mono stream. Linear interpolation is transparent for modest ratios
-(44.1 ↔ 48 kHz) but does not include an anti-alias filter for extreme
-downsampling. Prefer device rates near 48 kHz when possible.
+(44.1 ↔ 48 kHz). When the input rate is greater than the output rate, AURIVO
+automatically enables a 31-tap Hann-windowed sinc low-pass before decimation.
+It cuts content above the destination Nyquist frequency and keeps its history
+across callback blocks, so block boundaries stay continuous.
+
+The effect chain itself is built at the real input rate when a stream starts.
+Every rate-dependent processor implements `AudioProcessor::rebuild_at`: filters
+and delay lines are re-tuned, while shared parameter handles, chain order and
+bypass states are preserved. A rate change resets DSP state (delays, reverb
+tails, envelopes) but never the UI's parameter values.
 
 ### Parameter smoothing
 

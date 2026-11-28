@@ -234,6 +234,38 @@ impl ParametricEq {
         (eq, shared)
     }
 
+    /// Rebuild at a new rate with the same parameter handle and the same band
+    /// list. Filter states are reset because their coefficients change.
+    pub fn from_shared(handle: Arc<Mutex<EqParams>>, sample_rate: u32) -> Self {
+        let params = handle
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_else(|_| EqParams::with_defaults(sample_rate as f32));
+        let sr = sample_rate as f32;
+        let states = params
+            .bands
+            .iter()
+            .map(|b| BiquadState::new(b, sr))
+            .collect();
+        let version = params.version;
+        Self {
+            shared: handle,
+            states,
+            bands: params.bands,
+            last_version: version,
+            sample_rate: sr,
+            bypass: false,
+            skipped_polls: 0,
+        }
+    }
+
+    pub fn band_count(&self) -> usize {
+        self.bands.len()
+    }
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.shared.clone(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

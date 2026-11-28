@@ -64,12 +64,25 @@ impl PitchShifter {
         (shifter, handle)
     }
 
+    /// Rebuild at a new rate with the same semitone handle. Grain buffers are
+    /// sized for the new rate; the read heads are reset.
+    pub fn from_shared(handle: Arc<AtomicU32>, sample_rate: u32) -> Self {
+        let semitones = f32::from_bits(handle.load(Ordering::Relaxed));
+        let mut shifter = Self::with_semitones(sample_rate, semitones);
+        shifter.semitones = handle;
+        shifter
+    }
+
     pub fn set_semitones_shared(handle: &Arc<AtomicU32>, semitones: f32) {
         handle.store(safe_semitones(semitones).to_bits(), Ordering::Relaxed);
     }
 
     pub fn semitones(&self) -> f32 {
         f32::from_bits(self.semitones.load(Ordering::Relaxed))
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.semitones.clone(), sample_rate)
     }
 
     pub fn set_bypass(&mut self, bypass: bool) {

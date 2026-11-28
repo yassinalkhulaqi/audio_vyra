@@ -18,6 +18,9 @@ pub struct Biquad {
     z1: f32,
     z2: f32,
     bypass: bool,
+    freq: f32,
+    q: f32,
+    highpass: bool,
 }
 
 impl Biquad {
@@ -43,6 +46,9 @@ impl Biquad {
             z1: 0.0,
             z2: 0.0,
             bypass: false,
+            freq,
+            q,
+            highpass: false,
         }
     }
     pub fn new_highpass(freq: f32, q: f32, sr: f32) -> Self {
@@ -67,6 +73,9 @@ impl Biquad {
             z1: 0.0,
             z2: 0.0,
             bypass: false,
+            freq,
+            q,
+            highpass: true,
         }
     }
     pub fn set_bypass(&mut self, b: bool) {
@@ -74,6 +83,13 @@ impl Biquad {
     }
     pub fn is_bypassed(&self) -> bool {
         self.bypass
+    }
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        if self.highpass {
+            Self::new_highpass(self.freq, self.q, sample_rate as f32)
+        } else {
+            Self::new_lowpass(self.freq, self.q, sample_rate as f32)
+        }
     }
     pub fn process(&mut self, samples: &mut [f32]) {
         if self.bypass {

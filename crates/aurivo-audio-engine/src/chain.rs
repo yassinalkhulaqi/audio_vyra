@@ -14,6 +14,7 @@ pub struct EffectSlot {
 pub struct EffectChain {
     slots: Vec<EffectSlot>,
     pipeline: ProcessingPipeline,
+    sample_rate: u32,
 }
 
 impl EffectChain {
@@ -21,6 +22,7 @@ impl EffectChain {
         Self {
             slots: Vec::new(),
             pipeline: ProcessingPipeline::new(sample_rate),
+            sample_rate,
         }
     }
 
@@ -34,6 +36,33 @@ impl EffectChain {
 
     pub fn process(&mut self, samples: &mut [f32]) {
         self.pipeline.process(samples);
+    }
+
+    /// Sample rate the current processors were built for.
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Rebuild every processor at a new device rate, keeping order, bypass
+    /// state and shared parameter handles.
+    pub fn rebuild_at_rate(&mut self, sample_rate: u32) -> usize {
+        let old = self.pipeline.take();
+        let enabled: Vec<bool> = self
+            .slots
+            .iter()
+            .map(|s| s.enabled.load(Ordering::Relaxed))
+            .collect();
+        let mut pipeline = ProcessingPipeline::new(sample_rate);
+        let mut rebuilt = 0;
+        for (processor, was_enabled) in old.into_iter().zip(enabled) {
+            let mut next = processor.rebuild_at(sample_rate).unwrap_or(processor);
+            next.set_bypass(!was_enabled);
+            pipeline.add(next);
+            rebuilt += 1;
+        }
+        self.pipeline = pipeline;
+        self.sample_rate = sample_rate;
+        rebuilt
     }
 
     pub fn slots(&self) -> &[EffectSlot] {

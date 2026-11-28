@@ -7,6 +7,21 @@ pub trait AudioProcessor: Send {
         false
     }
     fn set_bypass(&mut self, _b: bool) {}
+    /// Return an equivalent processor tuned for a different sample rate,
+    /// preserving its shared parameter handles and bypass state.
+    fn rebuild_at(&self, _sample_rate: u32) -> Option<Box<dyn AudioProcessor>> {
+        None
+    }
+}
+
+macro_rules! rebuild_via {
+    ($ty:ty) => {
+        fn rebuild_at(&self, sample_rate: u32) -> Option<Box<dyn AudioProcessor>> {
+            let mut next = <$ty>::rebuild_at_rate(self, sample_rate);
+            next.set_bypass(self.bypass());
+            Some(Box::new(next))
+        }
+    };
 }
 
 pub struct ProcessingPipeline {
@@ -117,6 +132,7 @@ impl AudioProcessor for Gain {
     fn set_bypass(&mut self, b: bool) {
         Gain::set_bypass(self, b);
     }
+    rebuild_via!(Gain);
 }
 impl AudioProcessor for NoiseGate {
     fn name(&self) -> &'static str {
@@ -131,6 +147,7 @@ impl AudioProcessor for NoiseGate {
     fn set_bypass(&mut self, b: bool) {
         NoiseGate::set_bypass(self, b);
     }
+    rebuild_via!(NoiseGate);
 }
 impl AudioProcessor for Compressor {
     fn name(&self) -> &'static str {
@@ -145,6 +162,7 @@ impl AudioProcessor for Compressor {
     fn set_bypass(&mut self, b: bool) {
         Compressor::set_bypass(self, b);
     }
+    rebuild_via!(Compressor);
 }
 impl AudioProcessor for Biquad {
     fn name(&self) -> &'static str {
@@ -159,6 +177,7 @@ impl AudioProcessor for Biquad {
     fn set_bypass(&mut self, b: bool) {
         Biquad::set_bypass(self, b);
     }
+    rebuild_via!(Biquad);
 }
 impl AudioProcessor for LevelMeterProcessor {
     fn name(&self) -> &'static str {
@@ -181,6 +200,7 @@ impl AudioProcessor for Delay {
     fn set_bypass(&mut self, b: bool) {
         Delay::set_bypass(self, b);
     }
+    rebuild_via!(Delay);
 }
 impl AudioProcessor for Reverb {
     fn name(&self) -> &'static str {
@@ -195,6 +215,7 @@ impl AudioProcessor for Reverb {
     fn set_bypass(&mut self, b: bool) {
         Reverb::set_bypass(self, b);
     }
+    rebuild_via!(Reverb);
 }
 impl AudioProcessor for Distortion {
     fn name(&self) -> &'static str {
@@ -209,6 +230,7 @@ impl AudioProcessor for Distortion {
     fn set_bypass(&mut self, b: bool) {
         Distortion::set_bypass(self, b);
     }
+    rebuild_via!(Distortion);
 }
 impl AudioProcessor for Modulation {
     fn name(&self) -> &'static str {
@@ -223,6 +245,7 @@ impl AudioProcessor for Modulation {
     fn set_bypass(&mut self, b: bool) {
         Modulation::set_bypass(self, b);
     }
+    rebuild_via!(Modulation);
 }
 impl AudioProcessor for ParametricEq {
     fn name(&self) -> &'static str {
@@ -237,6 +260,7 @@ impl AudioProcessor for ParametricEq {
     fn set_bypass(&mut self, b: bool) {
         ParametricEq::set_bypass(self, b);
     }
+    rebuild_via!(ParametricEq);
 }
 impl AudioProcessor for PitchShifter {
     fn name(&self) -> &'static str {
@@ -251,6 +275,7 @@ impl AudioProcessor for PitchShifter {
     fn set_bypass(&mut self, b: bool) {
         PitchShifter::set_bypass(self, b);
     }
+    rebuild_via!(PitchShifter);
 }
 impl AudioProcessor for Vocal {
     fn name(&self) -> &'static str {
@@ -265,6 +290,7 @@ impl AudioProcessor for Vocal {
     fn set_bypass(&mut self, b: bool) {
         Vocal::set_bypass(self, b);
     }
+    rebuild_via!(Vocal);
 }
 impl AudioProcessor for SmoothedGain {
     fn name(&self) -> &'static str {
@@ -279,6 +305,7 @@ impl AudioProcessor for SmoothedGain {
     fn set_bypass(&mut self, b: bool) {
         SmoothedGain::set_bypass(self, b);
     }
+    rebuild_via!(SmoothedGain);
 }
 impl AudioProcessor for PeakLimiter {
     fn name(&self) -> &'static str {
@@ -293,4 +320,5 @@ impl AudioProcessor for PeakLimiter {
     fn set_bypass(&mut self, b: bool) {
         PeakLimiter::set_bypass(self, b);
     }
+    rebuild_via!(PeakLimiter);
 }

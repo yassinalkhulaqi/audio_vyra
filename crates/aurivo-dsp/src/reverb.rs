@@ -123,6 +123,36 @@ impl Reverb {
         (reverb, handle)
     }
 
+    pub fn from_shared(handle: Arc<Mutex<ReverbParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+
+        let scale = sample_rate as f32 / 44100.0;
+
+        let combs = Self::COMB_LENGTHS
+            .iter()
+            .map(|&len| Comb::new((len as f32 * scale).max(8.0) as usize))
+            .collect();
+
+        let allpasses = Self::ALLPASS_LENGTHS
+            .iter()
+            .map(|&len| Allpass::new((len as f32 * scale).max(4.0) as usize))
+            .collect();
+
+        Self {
+            combs,
+
+            allpasses,
+
+            params: RtParam::new(handle, params),
+
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

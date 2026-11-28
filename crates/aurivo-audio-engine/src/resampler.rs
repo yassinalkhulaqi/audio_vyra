@@ -8,12 +8,72 @@
 //! [`crate::channels::place_channel_into`] around it, or the higher-level
 //! helpers in [`crate::audio_path`].
 
+/// Short windowed-sinc low-pass used before decimation.
+///
+/// A linear interpolator alone aliases content above the destination Nyquist
+/// frequency when downsampling. This filter removes most of that content with
+/// a fixed 31-tap Hann-windowed sinc. It keeps its own history so filtering is
+/// continuous across callback blocks, and it never allocates while running.
+#[derive(Debug)]
+struct FirLowpass {
+    taps: Vec<f32>,
+    history: Vec<f32>,
+}
+
+impl FirLowpass {
+    /// `cutoff` is a fraction of the source Nyquist frequency (0..1).
+    fn new(cutoff: f32, tap_count: usize) -> Self {
+        let n = tap_count.max(5) | 1;
+        let center = (n / 2) as f32;
+        let cutoff = cutoff.clamp(0.05, 0.95);
+        let mut taps = Vec::with_capacity(n);
+        for i in 0..n {
+            let x = i as f32 - center;
+            let sinc = if x.abs() < 1e-6 {
+                2.0 * cutoff
+            } else {
+                (std::f32::consts::PI * 2.0 * cutoff * x).sin() / (std::f32::consts::PI * x)
+            };
+            let window = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / (n - 1) as f32).cos();
+            taps.push(sinc * window);
+        }
+        let sum: f32 = taps.iter().sum();
+        if sum.abs() > 1e-6 {
+            for tap in &mut taps {
+                *tap /= sum;
+            }
+        } else {
+            taps[center as usize] = 1.0;
+        }
+        Self {
+            taps,
+            history: vec![0.0; n],
+        }
+    }
+
+    fn process(&mut self, x: f32) -> f32 {
+        self.history.rotate_right(1);
+        self.history[0] = x;
+        let mut acc = 0.0f32;
+        for (tap, sample) in self.taps.iter().zip(self.history.iter()) {
+            acc += *tap * *sample;
+        }
+        acc
+    }
+
+    fn reset(&mut self) {
+        self.history.fill(0.0);
+    }
+}
+
 /// Stateful linear interpolator with a fractional read position.
 #[derive(Debug)]
 pub struct LinearResampler {
     step: f64,
     pos: f64,
     pending: Vec<f32>,
+    anti_alias: Option<FirLowpass>,
+    anti_alias_enabled: bool,
 }
 
 impl LinearResampler {
@@ -22,14 +82,42 @@ impl LinearResampler {
         Self {
             step: ratio(from_rate, to_rate),
             pos: 0.0,
-            pending: Vec::new(),
+            pending: Vec::with_capacity(4096),
+            anti_alias: None,
+            anti_alias_enabled: false,
         }
     }
 
-    /// Change rates and discard all buffered audio.
+    /// Change rates and discard all buffered audio. An active anti-alias
+    /// filter is rebuilt for the new decimation ratio.
     pub fn set_rates(&mut self, from_rate: u32, to_rate: u32) {
         self.step = ratio(from_rate, to_rate);
         self.reset();
+        self.rebuild_anti_alias();
+    }
+
+    /// Enable or disable the decimation filter. Enabling is idempotent; the
+    /// filter is rebuilt whenever the conversion ratio changes.
+    pub fn set_anti_alias(&mut self, enabled: bool) {
+        if self.anti_alias_enabled == enabled {
+            return;
+        }
+        self.anti_alias_enabled = enabled;
+        self.rebuild_anti_alias();
+    }
+
+    /// Whether the anti-alias filter is active for the current rate pair.
+    pub fn anti_alias_active(&self) -> bool {
+        self.anti_alias.is_some()
+    }
+
+    fn rebuild_anti_alias(&mut self) {
+        self.anti_alias = if self.anti_alias_enabled && self.step > 1.01 {
+            let cutoff = (1.0 / self.step) as f32;
+            Some(FirLowpass::new(cutoff, 31))
+        } else {
+            None
+        };
     }
 
     /// Current conversion ratio (source samples per destination sample).
@@ -46,6 +134,9 @@ impl LinearResampler {
     pub fn reset(&mut self) {
         self.pos = 0.0;
         self.pending.clear();
+        if let Some(filter) = &mut self.anti_alias {
+            filter.reset();
+        }
     }
 
     /// Interpolate as many destination samples as `dst` can hold.
@@ -53,7 +144,13 @@ impl LinearResampler {
     /// Returns the number of destination samples written. Unwritten slots are
     /// left untouched so callers can zero-fill them or count an underrun.
     pub fn process(&mut self, src: &[f32], dst: &mut [f32]) -> usize {
-        self.pending.extend_from_slice(src);
+        for &sample in src {
+            let value = match &mut self.anti_alias {
+                Some(filter) => filter.process(sample),
+                None => sample,
+            };
+            self.pending.push(value);
+        }
         let mut written = 0;
         while written < dst.len() && self.pos + 1.0 < self.pending.len() as f64 {
             let i = self.pos.floor() as usize;
@@ -185,6 +282,67 @@ mod tests {
         assert_eq!(r.pending_len(), 0);
         r.set_rates(44100, 48000);
         assert!((r.step() - 44100.0 / 48000.0).abs() < 1e-12);
+    }
+
+    fn rms(samples: &[f32]) -> f32 {
+        (samples.iter().map(|v| v * v).sum::<f32>() / samples.len() as f32).sqrt()
+    }
+
+    #[test]
+    fn fir_lowpass_rejects_stopband_and_passes_passband() {
+        let stop: Vec<f32> = (0..2048)
+            .map(|i| (i as f32 * std::f32::consts::TAU * 0.45).sin())
+            .collect();
+        let pass: Vec<f32> = (0..2048)
+            .map(|i| (i as f32 * std::f32::consts::TAU * 0.02).sin())
+            .collect();
+        let mut filter = FirLowpass::new(0.4, 31);
+        let stop_out: Vec<f32> = stop.iter().map(|&v| filter.process(v)).collect();
+        filter.reset();
+        let pass_out: Vec<f32> = pass.iter().map(|&v| filter.process(v)).collect();
+
+        let stop_gain = rms(&stop_out[256..]) / rms(&stop[256..]);
+        let pass_gain = rms(&pass_out[256..]) / rms(&pass[256..]);
+        assert!(stop_gain < 0.25, "stopband gain too high: {stop_gain}");
+        assert!(pass_gain > 0.8, "passband gain too low: {pass_gain}");
+    }
+
+    #[test]
+    fn anti_alias_only_activates_when_decimating() {
+        let mut r = LinearResampler::new(96000, 48000);
+        r.set_anti_alias(true);
+        assert!(r.anti_alias_active());
+        r.set_rates(48000, 96000);
+        assert!(!r.anti_alias_active());
+        r.set_rates(48000, 48000);
+        assert!(!r.anti_alias_active());
+        r.set_rates(192000, 44100);
+        assert!(r.anti_alias_active());
+        r.set_anti_alias(false);
+        assert!(!r.anti_alias_active());
+    }
+
+    #[test]
+    fn anti_alias_filter_is_continuous_across_blocks() {
+        let src: Vec<f32> = (0..1024)
+            .map(|i| (i as f32 * 0.11).sin() * 0.4 + (i as f32 * 0.37).sin() * 0.2)
+            .collect();
+        let mut one = LinearResampler::new(96000, 48000);
+        one.set_anti_alias(true);
+        let whole = one.process_vec(&src, 2048);
+
+        let mut split = LinearResampler::new(96000, 48000);
+        split.set_anti_alias(true);
+        let mut parts = Vec::new();
+        for chunk in src.chunks(61) {
+            let mut dst = vec![0.0; 128];
+            let n = split.process(chunk, &mut dst);
+            parts.extend_from_slice(&dst[..n]);
+        }
+        assert_eq!(whole.len(), parts.len());
+        for (i, (a, b)) in whole.iter().zip(parts.iter()).enumerate() {
+            assert!((a - b).abs() < 1e-4, "boundary sample {i}: {a} != {b}");
+        }
     }
 
     #[test]

@@ -60,6 +60,10 @@ impl PeakLimiter {
         &self.params
     }
 
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::with_params(sample_rate, self.params.clone())
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

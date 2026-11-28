@@ -61,6 +61,30 @@ impl Modulation {
         (fx, handle)
     }
 
+    pub fn from_shared(handle: Arc<Mutex<ModulationParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+
+        Self {
+            buffer: vec![0.0; (sample_rate as f32 * 0.1) as usize + 8],
+
+            write: 0,
+
+            phase: 0.0,
+
+            allpass: vec![0.0; 4],
+
+            sample_rate: sample_rate as f32,
+
+            params: RtParam::new(handle, params),
+
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

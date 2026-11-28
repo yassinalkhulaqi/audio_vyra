@@ -163,6 +163,15 @@ impl AudioEngine {
         }
     }
 
+    /// Rebuild the effect chain for a newly discovered device sample rate.
+    /// Returns the number of processors that were rebuilt.
+    pub fn rebuild_chain_for_rate(&self, sample_rate: u32) -> usize {
+        match self.chain.lock() {
+            Ok(mut chain) => chain.rebuild_at_rate(sample_rate),
+            Err(_) => 0,
+        }
+    }
+
     pub fn list_input_devices(&self) -> Vec<String> {
         self.host
             .input_devices()
@@ -233,7 +242,9 @@ impl AudioEngine {
         let resample = sr != out_sr;
         if let Ok(mut r) = self.resampler.lock() {
             r.set_rates(sr, out_sr);
+            r.set_anti_alias(sr > out_sr);
         }
+        self.rebuild_chain_for_rate(sr);
 
         let ring = HeapRb::<f32>::new(mono_ring_capacity(sr, 4));
         let (mut prod, mut cons) = ring.split();

@@ -126,6 +126,38 @@ impl Vocal {
         (fx, handle)
     }
 
+    pub fn from_shared(handle: Arc<Mutex<VocalParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+
+        let sr = sample_rate as f32;
+
+        let f = FORMANT_A[0];
+
+        Self {
+            filters: [
+                Bandpass::new(f[0], 8.0, sr),
+                Bandpass::new(f[1], 10.0, sr),
+                Bandpass::new(f[2], 12.0, sr),
+            ],
+
+            phase: 0.0,
+
+            hold_counter: 0.0,
+
+            held_amplitude: 0.0,
+
+            sample_rate: sr,
+
+            params: RtParam::new(handle, params),
+
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

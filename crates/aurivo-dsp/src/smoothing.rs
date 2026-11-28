@@ -177,6 +177,27 @@ impl SmoothedGain {
         )
     }
 
+    /// Rebuild at a new rate with the same gain handle and current gain.
+    pub fn from_shared(
+        handle: std::sync::Arc<std::sync::atomic::AtomicU32>,
+        sample_rate: u32,
+    ) -> Self {
+        let db = f32::from_bits(handle.load(std::sync::atomic::Ordering::Relaxed));
+        let inner = crate::Gain::new(db);
+        let mut smooth = SmoothedValue::new(1.0, sample_rate, 5.0);
+        let target = 10f32.powf(db / 20.0);
+        smooth.jump_to(target);
+        Self {
+            inner,
+            smooth,
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.inner.handle(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

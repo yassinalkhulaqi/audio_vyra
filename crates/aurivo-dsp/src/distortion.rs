@@ -59,6 +59,28 @@ impl Distortion {
         (dist, handle)
     }
 
+    pub fn from_shared(handle: Arc<Mutex<DistortionParams>>, sample_rate: u32) -> Self {
+        let params = Self::snapshot(&handle);
+
+        let _ = sample_rate;
+
+        Self {
+            params: RtParam::new(handle, params),
+
+            hold_counter: 0.0,
+
+            held: 0.0,
+
+            tone_state: 0.0,
+
+            bypass: false,
+        }
+    }
+
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::from_shared(self.params.handle(), sample_rate)
+    }
+
     pub fn set_bypass(&mut self, bypass: bool) {
         self.bypass = bypass;
     }

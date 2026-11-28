@@ -39,6 +39,16 @@ impl Compressor {
     pub fn is_bypassed(&self) -> bool {
         self.bypass
     }
+    pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
+        Self::new(
+            self.threshold_db,
+            self.ratio,
+            self.attack_ms,
+            self.release_ms,
+            self.makeup_db,
+            sample_rate as f32,
+        )
+    }
     pub fn process(&mut self, samples: &mut [f32]) {
         if self.bypass {
             return;
