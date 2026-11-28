@@ -36,8 +36,14 @@ impl PitchShifter {
         let size = (grain * 4).next_power_of_two();
         let mask = size - 1;
         let grains = vec![
-            Grain { read: -(grain as f64), phase: 0.0 },
-            Grain { read: -(grain as f64) - (hop as f64), phase: 0.5 },
+            Grain {
+                read: -(grain as f64),
+                phase: 0.0,
+            },
+            Grain {
+                read: -(grain as f64) - (hop as f64),
+                phase: 0.5,
+            },
         ];
         Self {
             buffer: vec![0.0; size],

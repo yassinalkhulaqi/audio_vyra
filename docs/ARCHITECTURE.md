@@ -63,6 +63,18 @@ own sample rate are constructed when the engine starts.
 
 The limiter is the final stage and clamps the master output to 0.98.
 
+### Runtime registry
+
+`aurivo-audio-engine/src/registry.rs` holds an `EffectRegistry`: a table of
+`EffectDescriptor` values (stable name, UI label, category) paired with builder
+functions. A builder returns a fresh processor at a requested sample rate, so
+stages can be added or removed while the app is running. The engine exposes
+`available_effects`, `add_effect`, `remove_effect` and `move_effect`; all of them
+go through the same `EffectChain` operations used by the default chain, which
+keeps order and bypass state consistent. Unknown names in a preset are skipped
+rather than aborting a load, so an older preset remains usable after an effect
+is removed from the registry.
+
 ## 4. Parameters
 
 Three patterns exist, in decreasing order of preference:

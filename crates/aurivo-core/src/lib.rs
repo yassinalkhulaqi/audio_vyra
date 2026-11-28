@@ -1,4 +1,4 @@
-﻿use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -24,7 +24,11 @@ pub struct AudioConfig {
 
 impl Default for AudioConfig {
     fn default() -> Self {
-        Self { sample_rate: 48000, channels: 1, buffer_size: 256 }
+        Self {
+            sample_rate: 48000,
+            channels: 1,
+            buffer_size: 256,
+        }
     }
 }
 

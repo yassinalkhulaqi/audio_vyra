@@ -9,7 +9,11 @@ pub const MIN_NORMAL: f32 = 1.0e-37;
 
 #[inline(always)]
 pub fn flush(x: f32) -> f32 {
-    if x.abs() < MIN_NORMAL { 0.0 } else { x }
+    if x.abs() < MIN_NORMAL {
+        0.0
+    } else {
+        x
+    }
 }
 
 #[inline(always)]

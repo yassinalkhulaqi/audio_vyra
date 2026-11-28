@@ -1,13 +1,15 @@
 //! Numeric edge-case tests for DSP math at the limits of f32.
 
 use aurivo_dsp::{
-    Biquad, Compressor, Delay, DelayParams, LimiterParams, NoiseGate, PeakLimiter,
-    PitchShifter, SmoothedGain, Vocal, VocalParams,
+    Biquad, Compressor, Delay, DelayParams, LimiterParams, NoiseGate, PeakLimiter, PitchShifter,
+    SmoothedGain, Vocal, VocalParams,
 };
 
 const SR: u32 = 48000;
 
-fn finite(buf: &[f32]) -> bool { buf.iter().all(|v| v.is_finite()) }
+fn finite(buf: &[f32]) -> bool {
+    buf.iter().all(|v| v.is_finite())
+}
 
 #[test]
 fn compressor_at_maximum_ratio_and_makeup() {
@@ -38,7 +40,15 @@ fn biquad_at_low_and_high_sample_rates() {
 #[test]
 fn delay_at_maximum_time() {
     let (mut delay, handle) = Delay::shared(SR);
-    Delay::update(&handle, DelayParams { time_ms: 5000.0, feedback: 0.98, mix: 1.0, damp: 1.0 });
+    Delay::update(
+        &handle,
+        DelayParams {
+            time_ms: 5000.0,
+            feedback: 0.98,
+            mix: 1.0,
+            damp: 1.0,
+        },
+    );
     let mut buf = vec![0.5f32; SR as usize];
     delay.process(&mut buf);
     assert!(finite(&buf));
@@ -59,7 +69,15 @@ fn pitch_at_extreme_semitones_with_silence() {
 fn vocal_at_extreme_vowel_indices() {
     for vowel in [-10.0, 0.0, 2.5, 4.0, 10.0] {
         let (mut vocal, handle) = Vocal::shared(SR);
-        Vocal::update(&handle, VocalParams { mode: 2, vowel, mix: 1.0, ..VocalParams::default() });
+        Vocal::update(
+            &handle,
+            VocalParams {
+                mode: 2,
+                vowel,
+                mix: 1.0,
+                ..VocalParams::default()
+            },
+        );
         let mut buf = vec![0.3f32; 1024];
         vocal.process(&mut buf);
         assert!(finite(&buf), "vowel {vowel} produced non-finite output");
@@ -70,7 +88,12 @@ fn vocal_at_extreme_vowel_indices() {
 fn limiter_with_zero_attack_and_release() {
     let mut limiter = PeakLimiter::with_params(
         SR,
-        LimiterParams { threshold_db: -60.0, attack_ms: 0.0, release_ms: 0.0, ceiling: 0.5 },
+        LimiterParams {
+            threshold_db: -60.0,
+            attack_ms: 0.0,
+            release_ms: 0.0,
+            ceiling: 0.5,
+        },
     );
     let mut buf = vec![100.0f32; 4096];
     limiter.process(&mut buf);

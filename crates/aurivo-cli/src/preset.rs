@@ -7,27 +7,63 @@ use std::fs;
 pub fn inspect(path: &str) -> Result<String, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let value: Value = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {e}"))?;
-    let name = value.get("name").and_then(Value::as_str).unwrap_or("<unnamed>");
+    let name = value
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("<unnamed>");
     let params = value.get("params").and_then(Value::as_object);
     let chain = value.get("chain").and_then(Value::as_array);
     let enabled = value.get("enabled").and_then(Value::as_object);
     let bands = value.get("eq_bands").and_then(Value::as_array);
     let version = value.get("version").and_then(Value::as_u64).unwrap_or(0);
 
-    let mut lines = vec![heading("PRESET"), field("Name", name), field("Format version", &version.to_string())];
-    lines.push(field("Parameters", &params.map(|p| p.len().to_string()).unwrap_or_else(|| "none".into())));
-    lines.push(field("Effects", &chain.map(|c| c.len().to_string()).unwrap_or_else(|| "default".into())));
-    lines.push(field("Bypass entries", &enabled.map(|e| e.len().to_string()).unwrap_or_else(|| "none".into())));
-    lines.push(field("EQ bands", &bands.map(|b| b.len().to_string()).unwrap_or_else(|| "none".into())));
+    let mut lines = vec![
+        heading("PRESET"),
+        field("Name", name),
+        field("Format version", &version.to_string()),
+    ];
+    lines.push(field(
+        "Parameters",
+        &params
+            .map(|p| p.len().to_string())
+            .unwrap_or_else(|| "none".into()),
+    ));
+    lines.push(field(
+        "Effects",
+        &chain
+            .map(|c| c.len().to_string())
+            .unwrap_or_else(|| "default".into()),
+    ));
+    lines.push(field(
+        "Bypass entries",
+        &enabled
+            .map(|e| e.len().to_string())
+            .unwrap_or_else(|| "none".into()),
+    ));
+    lines.push(field(
+        "EQ bands",
+        &bands
+            .map(|b| b.len().to_string())
+            .unwrap_or_else(|| "none".into()),
+    ));
 
     if let Some(params) = params {
         lines.push(String::new());
         lines.push(heading("PARAMETERS"));
         let mut entries: Vec<_> = params.iter().collect();
         entries.sort_by_key(|(k, _)| *k);
-        let rows: Vec<Vec<String>> = entries.iter().map(|(k, v)| {
-            vec![k.to_string(), match v.as_f64() { Some(n) => crate::format::finite(n as f32), None => "non-numeric".into() }]
-        }).collect();
+        let rows: Vec<Vec<String>> = entries
+            .iter()
+            .map(|(k, v)| {
+                vec![
+                    k.to_string(),
+                    match v.as_f64() {
+                        Some(n) => crate::format::finite(n as f32),
+                        None => "non-numeric".into(),
+                    },
+                ]
+            })
+            .collect();
         lines.push(table(&["Name", "Value"], &rows));
     }
 
@@ -36,8 +72,16 @@ pub fn inspect(path: &str) -> Result<String, String> {
         lines.push(heading("CHAIN"));
         for (i, item) in chain.iter().enumerate() {
             let name = item.as_str().unwrap_or("<invalid>");
-            let state = enabled.and_then(|e| e.get(name)).and_then(Value::as_bool).unwrap_or(true);
-            lines.push(format!("  {:>2}. {:<16} {}", i + 1, name, if state { "on" } else { "bypassed" }));
+            let state = enabled
+                .and_then(|e| e.get(name))
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            lines.push(format!(
+                "  {:>2}. {:<16} {}",
+                i + 1,
+                name,
+                if state { "on" } else { "bypassed" }
+            ));
         }
     }
     Ok(lines.join("\n"))
@@ -47,7 +91,13 @@ pub fn validate(path: &str) -> Result<String, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let value: Value = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {e}"))?;
     let mut problems = Vec::new();
-    if value.get("name").and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+    if value
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .is_empty()
+    {
         problems.push("missing or empty name".to_string());
     }
     if let Some(params) = value.get("params").and_then(Value::as_object) {
@@ -74,7 +124,10 @@ pub fn validate(path: &str) -> Result<String, String> {
     }
     if let Some(bands) = value.get("eq_bands").and_then(Value::as_array) {
         for (i, band) in bands.iter().enumerate() {
-            let frequency = band.get("frequency").and_then(Value::as_f64).unwrap_or(f64::NAN);
+            let frequency = band
+                .get("frequency")
+                .and_then(Value::as_f64)
+                .unwrap_or(f64::NAN);
             if !frequency.is_finite() || frequency <= 0.0 {
                 problems.push(format!("EQ band {i} has invalid frequency"));
             }
@@ -83,7 +136,12 @@ pub fn validate(path: &str) -> Result<String, String> {
     if problems.is_empty() {
         Ok(format!("{}: valid preset", truncated(path, 60)))
     } else {
-        Ok(format!("{}: {} problem(s)\n  - {}", truncated(path, 60), problems.len(), problems.join("\n  - ")))
+        Ok(format!(
+            "{}: {} problem(s)\n  - {}",
+            truncated(path, 60),
+            problems.len(),
+            problems.join("\n  - ")
+        ))
     }
 }
 
@@ -95,13 +153,23 @@ pub fn list(dir: &str) -> Result<String, String> {
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
-        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").to_string();
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("?")
+            .to_string();
         let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        let valid = validate(&path.to_string_lossy()).map(|m| m.contains("valid preset")).unwrap_or(false);
+        let valid = validate(&path.to_string_lossy())
+            .map(|m| m.contains("valid preset"))
+            .unwrap_or(false);
         rows.push(vec![name, size.to_string(), bool_mark(valid).to_string()]);
     }
     rows.sort_by(|a, b| a[0].cmp(&b[0]));
-    Ok(format!("{}\n{}", heading("PRESET DIRECTORY"), table(&["File", "Bytes", "Valid"], &rows)))
+    Ok(format!(
+        "{}\n{}",
+        heading("PRESET DIRECTORY"),
+        table(&["File", "Bytes", "Valid"], &rows)
+    ))
 }
 
 #[cfg(test)]
@@ -109,7 +177,8 @@ mod tests {
     use super::*;
 
     fn write_preset(name: &str, body: &str) -> String {
-        let path = std::env::temp_dir().join(format!("aurivo-cli-{name}-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("aurivo-cli-{name}-{}.json", std::process::id()));
         fs::write(&path, body).unwrap();
         path.to_string_lossy().to_string()
     }

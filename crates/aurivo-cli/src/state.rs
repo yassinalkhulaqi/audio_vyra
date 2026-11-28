@@ -5,15 +5,26 @@ use serde_json::Value;
 use std::fs;
 
 const EXPECTED_FIELDS: &[&str] = &[
-    "input_gain_db", "output_gain_db", "output_muted", "chain", "enabled",
-    "delay", "reverb", "distortion", "modulation", "pitch_semitones",
-    "eq_bands", "vocal",
+    "input_gain_db",
+    "output_gain_db",
+    "output_muted",
+    "chain",
+    "enabled",
+    "delay",
+    "reverb",
+    "distortion",
+    "modulation",
+    "pitch_semitones",
+    "eq_bands",
+    "vocal",
 ];
 
 pub fn check(path: &str) -> Result<String, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let value: Value = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {e}"))?;
-    let object = value.as_object().ok_or_else(|| "state must be a JSON object".to_string())?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| "state must be a JSON object".to_string())?;
     let mut lines = vec![heading("SESSION STATE")];
     let mut missing = Vec::new();
     for key in EXPECTED_FIELDS {
@@ -45,23 +56,24 @@ pub fn diff(left_path: &str, right_path: &str) -> Result<String, String> {
         let a = left.get(&key);
         let b = right.get(&key);
         if a != b {
-            rows.push(vec![
-                key,
-                render(a),
-                render(b),
-            ]);
+            rows.push(vec![key, render(a), render(b)]);
         }
     }
     if rows.is_empty() {
         return Ok("states are identical".into());
     }
-    Ok(format!("{}\n{}", heading("STATE DIFF"), table(&["Field", "Left", "Right"], &rows)))
+    Ok(format!(
+        "{}\n{}",
+        heading("STATE DIFF"),
+        table(&["Field", "Left", "Right"], &rows)
+    ))
 }
 
 fn read(path: &str) -> Result<serde_json::Map<String, Value>, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let value: Value = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {e}"))?;
-    value.as_object()
+    value
+        .as_object()
         .cloned()
         .ok_or_else(|| "state must be a JSON object".to_string())
 }
@@ -83,7 +95,10 @@ mod tests {
     use super::*;
 
     fn write(tag: &str, body: &str) -> String {
-        let path = std::env::temp_dir().join(format!("aurivo-cli-state-{tag}-{}.json", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "aurivo-cli-state-{tag}-{}.json",
+            std::process::id()
+        ));
         fs::write(&path, body).unwrap();
         path.to_string_lossy().to_string()
     }

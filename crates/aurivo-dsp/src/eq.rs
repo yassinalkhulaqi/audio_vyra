@@ -49,15 +49,33 @@ pub struct EqBand {
 
 impl EqBand {
     pub fn peaking(frequency: f32, q: f32, gain_db: f32) -> Self {
-        Self { kind: EqFilterKind::Peaking, frequency, q, gain_db, enabled: true }
+        Self {
+            kind: EqFilterKind::Peaking,
+            frequency,
+            q,
+            gain_db,
+            enabled: true,
+        }
     }
 
     pub fn low_shelf(frequency: f32, gain_db: f32) -> Self {
-        Self { kind: EqFilterKind::LowShelf, frequency, q: 0.707, gain_db, enabled: true }
+        Self {
+            kind: EqFilterKind::LowShelf,
+            frequency,
+            q: 0.707,
+            gain_db,
+            enabled: true,
+        }
     }
 
     pub fn high_shelf(frequency: f32, gain_db: f32) -> Self {
-        Self { kind: EqFilterKind::HighShelf, frequency, q: 0.707, gain_db, enabled: true }
+        Self {
+            kind: EqFilterKind::HighShelf,
+            frequency,
+            q: 0.707,
+            gain_db,
+            enabled: true,
+        }
     }
 }
 
@@ -135,7 +153,11 @@ struct BiquadState {
 
 impl BiquadState {
     fn new(band: &EqBand, sample_rate: f32) -> Self {
-        Self { coeffs: coefficients(band, sample_rate), z1: 0.0, z2: 0.0 }
+        Self {
+            coeffs: coefficients(band, sample_rate),
+            z1: 0.0,
+            z2: 0.0,
+        }
     }
 
     fn set_band(&mut self, band: &EqBand, sample_rate: f32) {
@@ -190,7 +212,11 @@ impl ParametricEq {
     pub fn new(sample_rate: u32) -> Self {
         let sr = sample_rate as f32;
         let params = EqParams::with_defaults(sr);
-        let states = params.bands.iter().map(|b| BiquadState::new(b, sr)).collect();
+        let states = params
+            .bands
+            .iter()
+            .map(|b| BiquadState::new(b, sr))
+            .collect();
         Self {
             shared: Arc::new(Mutex::new(params.clone())),
             states,
