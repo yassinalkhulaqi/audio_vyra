@@ -56,6 +56,7 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - CI matrix covering Windows, macOS and Linux for the library crates and a
   macOS desktop build alongside the existing Windows one.
 - Architecture decision records and contributor documentation.
+- Platform install guide and SHA-256 release manifest script.
 
 ### Changed
 

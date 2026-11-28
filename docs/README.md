@@ -9,6 +9,7 @@
 - `docs/CLI.md` — diagnostic CLI commands.
 - `docs/DEVELOPMENT.md` — platform setup and debugging workflow.
 - `docs/FAQ.md` — common questions and answers.
+- `docs/INSTALLING.md` — platform install steps and download verification.
 - `docs/GLOSSARY.md` — terminology used in code and UI.
 - `docs/IMPROVEMENT-PLAN.md` — original improvement plan (historical).
 - `docs/PERFORMANCE.md` — callback budget and instrumentation.
