@@ -83,6 +83,15 @@ and clock messages are forwarded to the host application. A platform MIDI
 backend only has to feed raw bytes to `AudioEngine::handle_midi`; AURIVO parses
 running status, pitch bend, program change and System Exclusive safely.
 
+## A/B compare and history
+
+A complete session state can be saved to either A/B slot and recalled instantly,
+or blended with a crossfade slider. Numeric parameters interpolate while chain
+order and bypass switches change at the midpoint. Undo/redo keeps the last 32
+checkpoints of full state, including effect order and EQ bands. Recording latency
+compensation converts the buffered-latency estimate into a whole-sample offset
+so a recorded file lines up with what was monitored.
+
 ## Keyboard shortcuts
 
 | Key | Action |

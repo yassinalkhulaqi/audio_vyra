@@ -40,6 +40,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   complementary all-pass pair that preserves the mono sum.
 - Latency telemetry (buffered milliseconds) and peak level readout.
 - Drag-to-reorder effect chain and keyboard shortcuts (Space, R, M).
+- Undo/redo history, A/B state slots with crossfade and recording latency
+  compensation helpers.
 - Toast notifications, focus styles and reduced-motion support.
 - Transport-agnostic MIDI parser with running status, control routing through
   the existing control map, MIDI learn and tap-tempo estimation.
