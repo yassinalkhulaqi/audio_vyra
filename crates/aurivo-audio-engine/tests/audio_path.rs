@@ -1,4 +1,6 @@
-use aurivo_audio_engine::audio_path::{adapt_playback, mono_ring_capacity, prepare_output_frames, StreamFormat};
+use aurivo_audio_engine::audio_path::{
+    adapt_playback, mono_ring_capacity, prepare_output_frames, StreamFormat,
+};
 use aurivo_audio_engine::channels::{downmix, expand, frame_count, sample_count};
 use aurivo_audio_engine::resampler::LinearResampler;
 
@@ -24,7 +26,15 @@ fn resampling_happens_before_channel_expansion() {
     let mut resampler = LinearResampler::new(input.sample_rate, output.sample_rate);
     let mut scratch = vec![0.0f32; 256];
     let mut pcm = vec![0.0f32; 32];
-    let written = prepare_output_frames(&mono, &mut resampler, &mut [], &mut scratch, &mut pcm, true, 2);
+    let written = prepare_output_frames(
+        &mono,
+        &mut resampler,
+        &mut [],
+        &mut scratch,
+        &mut pcm,
+        true,
+        2,
+    );
     assert!(written > 0);
     assert_eq!(written % 2, 0);
     assert!(pcm[..written].iter().all(|v| (*v - 0.5).abs() < 0.01));
@@ -71,7 +81,15 @@ fn prepare_output_handles_empty_ring() {
     let mut resampler = LinearResampler::new(48000, 48000);
     let mut scratch = [0.0f32; 32];
     let mut out = [1.0f32; 8];
-    let n = prepare_output_frames(&[], &mut resampler, &mut [], &mut scratch, &mut out, false, 2);
+    let n = prepare_output_frames(
+        &[],
+        &mut resampler,
+        &mut [],
+        &mut scratch,
+        &mut out,
+        false,
+        2,
+    );
     assert_eq!(n, 0);
     assert_eq!(out, [1.0; 8]);
 }

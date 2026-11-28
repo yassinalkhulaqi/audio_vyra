@@ -77,8 +77,18 @@ pub struct PresetSummary {
 
 pub fn default_chain() -> Vec<String> {
     vec![
-        "gain", "gate", "compressor", "highpass", "delay", "reverb",
-        "distortion", "modulation", "eq", "pitch", "vocal", "limiter",
+        "gain",
+        "gate",
+        "compressor",
+        "highpass",
+        "delay",
+        "reverb",
+        "distortion",
+        "modulation",
+        "eq",
+        "pitch",
+        "vocal",
+        "limiter",
     ]
     .into_iter()
     .map(str::to_string)
@@ -99,10 +109,20 @@ fn unix_seconds() -> u64 {
 pub fn safe_name(name: &str) -> String {
     let filtered: String = name
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let trimmed = filtered.trim_matches('_');
-    if trimmed.is_empty() { "untitled".to_string() } else { trimmed.to_string() }
+    if trimmed.is_empty() {
+        "untitled".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 fn preset_path(dir: &str, name: &str) -> PathBuf {
@@ -141,7 +161,10 @@ pub fn validate(preset: &Preset) -> Vec<String> {
         problems.push("effect chain is empty".into());
     }
     if preset.version > PRESET_FORMAT_VERSION {
-        problems.push(format!("preset version {} is newer than this app", preset.version));
+        problems.push(format!(
+            "preset version {} is newer than this app",
+            preset.version
+        ));
     }
     for (key, value) in &preset.params {
         if !value.is_finite() {
@@ -207,7 +230,9 @@ pub fn list_detailed(dir: &str) -> io::Result<Vec<PresetSummary>> {
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
-        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(_) => continue,
@@ -240,7 +265,10 @@ pub fn export_bundle(dir: &str) -> io::Result<PresetBundle> {
             presets.push(preset);
         }
     }
-    Ok(PresetBundle { version: PRESET_FORMAT_VERSION, presets })
+    Ok(PresetBundle {
+        version: PRESET_FORMAT_VERSION,
+        presets,
+    })
 }
 
 pub fn import_bundle(dir: &str, bundle: &PresetBundle, overwrite: bool) -> io::Result<usize> {
@@ -257,7 +285,12 @@ pub fn import_bundle(dir: &str, bundle: &PresetBundle, overwrite: bool) -> io::R
     Ok(imported)
 }
 
-fn make_preset(name: &str, description: &str, tags: &[&str], params: BTreeMap<String, f32>) -> Preset {
+fn make_preset(
+    name: &str,
+    description: &str,
+    tags: &[&str],
+    params: BTreeMap<String, f32>,
+) -> Preset {
     Preset {
         name: name.into(),
         params,
@@ -364,14 +397,44 @@ pub fn factory_presets() -> Vec<Preset> {
     bass.insert("mod_rate".into(), 0.4);
 
     vec![
-        make_preset("Warm Vocal", "Gentle compression and a short room", &["vocal", "warm"], warm),
-        make_preset("Radio", "Lo-fi broadcast character", &["retro", "distortion"], radio),
-        make_preset("Shred", "Heavy fuzz and pitch drop", &["rock", "distortion"], shred),
+        make_preset(
+            "Warm Vocal",
+            "Gentle compression and a short room",
+            &["vocal", "warm"],
+            warm,
+        ),
+        make_preset(
+            "Radio",
+            "Lo-fi broadcast character",
+            &["retro", "distortion"],
+            radio,
+        ),
+        make_preset(
+            "Shred",
+            "Heavy fuzz and pitch drop",
+            &["rock", "distortion"],
+            shred,
+        ),
         make_preset("Clean", "Neutral passthrough", &["clean", "utility"], clean),
-        make_preset("Space", "Long tails and wide modulation", &["ambient", "reverb"], space),
-        make_preset("Robot", "Ring-modulated vocal texture", &["vocal", "fx"], robot),
+        make_preset(
+            "Space",
+            "Long tails and wide modulation",
+            &["ambient", "reverb"],
+            space,
+        ),
+        make_preset(
+            "Robot",
+            "Ring-modulated vocal texture",
+            &["vocal", "fx"],
+            robot,
+        ),
         make_preset("Whisper", "Airy formant shift", &["vocal", "fx"], whisper),
-        make_preset("Bass", "Down-pitched distortion", &["bass", "distortion"], bass),
+        make_preset(
+            "Bass",
+            "Down-pitched distortion",
+            &["bass", "distortion"],
+            bass,
+        ),
     ]
 }
 
@@ -388,7 +451,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("aurivo-presets-v3-{tag}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("aurivo-presets-v3-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }
@@ -460,9 +524,18 @@ mod tests {
         let bundle = export_bundle(dir.to_str().unwrap()).unwrap();
         assert_eq!(bundle.presets.len(), 8);
         let target = temp_dir("bundle-target");
-        assert_eq!(import_bundle(target.to_str().unwrap(), &bundle, false).unwrap(), 8);
-        assert_eq!(import_bundle(target.to_str().unwrap(), &bundle, false).unwrap(), 0);
-        assert_eq!(import_bundle(target.to_str().unwrap(), &bundle, true).unwrap(), 8);
+        assert_eq!(
+            import_bundle(target.to_str().unwrap(), &bundle, false).unwrap(),
+            8
+        );
+        assert_eq!(
+            import_bundle(target.to_str().unwrap(), &bundle, false).unwrap(),
+            0
+        );
+        assert_eq!(
+            import_bundle(target.to_str().unwrap(), &bundle, true).unwrap(),
+            8
+        );
         fs::remove_dir_all(dir).unwrap();
         fs::remove_dir_all(target).unwrap();
     }
@@ -480,7 +553,12 @@ mod tests {
     #[test]
     fn factory_presets_are_valid() {
         for preset in factory_presets() {
-            assert!(validate(&preset).is_empty(), "{}: {:?}", preset.name, validate(&preset));
+            assert!(
+                validate(&preset).is_empty(),
+                "{}: {:?}",
+                preset.name,
+                validate(&preset)
+            );
             assert!(!preset.params.contains_key("highpass"));
             assert_eq!(preset.chain.len(), preset.enabled.len());
         }

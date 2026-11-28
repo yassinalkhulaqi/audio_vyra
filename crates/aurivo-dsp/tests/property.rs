@@ -6,8 +6,8 @@
 
 use aurivo_dsp::{
     Biquad, Compressor, Delay, DelayParams, Distortion, DistortionParams, Gain, LimiterParams,
-    Modulation, ModulationParams, NoiseGate, PeakLimiter, PitchShifter, ProcessingPipeline,
-    Reverb, ReverbParams, SpectrumAnalyzer, Vocal, VocalParams,
+    Modulation, ModulationParams, NoiseGate, PeakLimiter, PitchShifter, ProcessingPipeline, Reverb,
+    ReverbParams, SpectrumAnalyzer, Vocal, VocalParams,
 };
 
 const SR: u32 = 48000;
@@ -16,7 +16,10 @@ struct Rng(u64);
 
 impl Rng {
     fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
     }
 }
@@ -43,7 +46,9 @@ fn silence_in_silence_out_all_processors() {
     let mut pipeline = ProcessingPipeline::new(SR);
     pipeline.add(Box::new(Gain::new(6.0)));
     pipeline.add(Box::new(NoiseGate::new(-40.0, 5.0, 50.0, SR as f32)));
-    pipeline.add(Box::new(Compressor::new(-18.0, 3.0, 10.0, 100.0, 2.0, SR as f32)));
+    pipeline.add(Box::new(Compressor::new(
+        -18.0, 3.0, 10.0, 100.0, 2.0, SR as f32,
+    )));
     pipeline.add(Box::new(Biquad::new_highpass(80.0, 0.707, SR as f32)));
     let (delay, _) = Delay::shared(SR);
     let (reverb, _) = Reverb::shared(SR);
@@ -94,7 +99,15 @@ fn random_parameter_sweep_never_panics() {
         let mix = rng.next();
         let damp = rng.next();
         let (mut delay, handle) = Delay::shared(SR);
-        Delay::update(&handle, DelayParams { time_ms, feedback, mix, damp });
+        Delay::update(
+            &handle,
+            DelayParams {
+                time_ms,
+                feedback,
+                mix,
+                damp,
+            },
+        );
         let mut buf = noise(256);
         delay.process(&mut buf);
         assert_finite(&buf, "delay sweep");
@@ -107,14 +120,17 @@ fn distortion_extreme_parameters_stay_bounded() {
         for drive in [-60.0f32, 0.0, 48.0, 1.0e6] {
             for bits in [1.0f32, 8.0, 24.0, 1.0e6] {
                 let (mut dist, handle) = Distortion::shared(SR);
-                Distortion::update(&handle, DistortionParams {
-                    mode,
-                    drive_db: drive,
-                    tone: 0.5,
-                    mix: 0.8,
-                    downsample: bits.abs() % 64.0 + 1.0,
-                    bit_depth: bits,
-                });
+                Distortion::update(
+                    &handle,
+                    DistortionParams {
+                        mode,
+                        drive_db: drive,
+                        tone: 0.5,
+                        mix: 0.8,
+                        downsample: bits.abs() % 64.0 + 1.0,
+                        bit_depth: bits,
+                    },
+                );
                 let mut buf = noise(128);
                 dist.process(&mut buf);
                 assert_finite(&buf, "distortion sweep");
@@ -128,7 +144,9 @@ fn bypass_is_bit_exact_for_every_processor() {
     let mut pipeline = ProcessingPipeline::new(SR);
     pipeline.add(Box::new(Gain::new(12.0)));
     pipeline.add(Box::new(NoiseGate::new(-40.0, 5.0, 50.0, SR as f32)));
-    pipeline.add(Box::new(Compressor::new(-18.0, 3.0, 10.0, 100.0, 2.0, SR as f32)));
+    pipeline.add(Box::new(Compressor::new(
+        -18.0, 3.0, 10.0, 100.0, 2.0, SR as f32,
+    )));
     let (delay, _) = Delay::shared(SR);
     let (reverb, _) = Reverb::shared(SR);
     let (dist, _) = Distortion::shared(SR);
@@ -189,7 +207,12 @@ fn empty_buffers_are_safe_everywhere() {
 fn limiter_handles_silence_and_full_scale() {
     let mut limiter = PeakLimiter::with_params(
         SR,
-        LimiterParams { threshold_db: -6.0, attack_ms: 0.0, release_ms: 0.0, ceiling: 1.0 },
+        LimiterParams {
+            threshold_db: -6.0,
+            attack_ms: 0.0,
+            release_ms: 0.0,
+            ceiling: 1.0,
+        },
     );
     let mut out = vec![0.0f32; 4096];
     limiter.process(&mut out);

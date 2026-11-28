@@ -1,7 +1,13 @@
 use aurivo_audio_engine::{AppState, AudioEngine, EqBandInfo};
 
 fn band(kind: i32, freq: f32, gain: f32) -> EqBandInfo {
-    EqBandInfo { kind, frequency: freq, q: 1.0, gain_db: gain, enabled: true }
+    EqBandInfo {
+        kind,
+        frequency: freq,
+        q: 1.0,
+        gain_db: gain,
+        enabled: true,
+    }
 }
 
 #[test]
@@ -47,7 +53,10 @@ fn bypass_matrix_survives_reordering() {
         assert!(!engine.effect_enabled(name), "{name} lost its bypass state");
     }
     for name in names.iter().skip(1).step_by(2) {
-        assert!(engine.effect_enabled(name), "{name} was unexpectedly bypassed");
+        assert!(
+            engine.effect_enabled(name),
+            "{name} was unexpectedly bypassed"
+        );
     }
 }
 
