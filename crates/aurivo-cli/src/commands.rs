@@ -21,7 +21,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         Some("preset") => {
             let sub = args.get(1).map(String::as_str).unwrap_or("");
-            let path = args.get(2).ok_or_else(|| "usage: aurivo preset <inspect|validate|list> <path>".to_string())?;
+            let path = args
+                .get(2)
+                .ok_or_else(|| "usage: aurivo preset <inspect|validate|list> <path>".to_string())?;
             match sub {
                 "inspect" => println!("{}", preset::inspect(path)?),
                 "validate" => println!("{}", preset::validate(path)?),
@@ -34,12 +36,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let sub = args.get(1).map(String::as_str).unwrap_or("");
             match sub {
                 "check" => {
-                    let path = args.get(2).ok_or_else(|| "usage: aurivo state check <file.json>".to_string())?;
+                    let path = args
+                        .get(2)
+                        .ok_or_else(|| "usage: aurivo state check <file.json>".to_string())?;
                     println!("{}", state::check(path)?);
                 }
                 "diff" => {
-                    let a = args.get(2).ok_or_else(|| "usage: aurivo state diff <a.json> <b.json>".to_string())?;
-                    let b = args.get(3).ok_or_else(|| "usage: aurivo state diff <a.json> <b.json>".to_string())?;
+                    let a = args
+                        .get(2)
+                        .ok_or_else(|| "usage: aurivo state diff <a.json> <b.json>".to_string())?;
+                    let b = args
+                        .get(3)
+                        .ok_or_else(|| "usage: aurivo state diff <a.json> <b.json>".to_string())?;
                     println!("{}", state::diff(a, b)?);
                 }
                 _ => return Err(format!("unknown state subcommand '{sub}'")),
@@ -48,7 +56,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
         Some("wav") => {
             let sub = args.get(1).map(String::as_str).unwrap_or("");
-            let path = args.get(2).ok_or_else(|| "usage: aurivo wav info <file.wav>".to_string())?;
+            let path = args
+                .get(2)
+                .ok_or_else(|| "usage: aurivo wav info <file.wav>".to_string())?;
             match sub {
                 "info" => println!("{}", wav::describe(path)?),
                 _ => return Err(format!("unknown wav subcommand '{sub}'")),

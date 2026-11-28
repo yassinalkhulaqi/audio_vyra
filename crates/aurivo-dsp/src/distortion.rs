@@ -2,8 +2,9 @@
 //! bitcrushing (sample-and-hold decimation + quantization), with a post-tone
 //! filter and wet/dry mix. All parameters live in a shared handle.
 
-use std::sync::{Arc, Mutex};
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use crate::validate::{safe_bit_depth, safe_db, safe_downsample, safe_unit};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct DistortionParams {
@@ -17,7 +18,14 @@ pub struct DistortionParams {
 
 impl Default for DistortionParams {
     fn default() -> Self {
-        Self { mode: 0, drive_db: 12.0, tone: 0.6, mix: 0.5, downsample: 1.0, bit_depth: 8.0 }
+        Self {
+            mode: 0,
+            drive_db: 12.0,
+            tone: 0.6,
+            mix: 0.5,
+            downsample: 1.0,
+            bit_depth: 8.0,
+        }
     }
 }
 
@@ -82,7 +90,11 @@ impl Distortion {
             1 => x.clamp(-1.0, 1.0),
             2 => {
                 let a = x.abs();
-                if a < 1e-9 { 0.0 } else { x.signum() * (1.0 - (-4.0 * a).exp()) }
+                if a < 1e-9 {
+                    0.0
+                } else {
+                    x.signum() * (1.0 - (-4.0 * a).exp())
+                }
             }
             _ => x.tanh(),
         }
@@ -96,11 +108,11 @@ impl Distortion {
             let p = self.params.poll();
             (p.mode, p.drive_db, p.tone, p.mix, p.downsample, p.bit_depth)
         };
-        let drive = 10f32.powf(drive_db.clamp(-12.0, 48.0) / 20.0);
-        let mix = mix.clamp(0.0, 1.0);
-        let steps = (2f32.powf(bit_depth.clamp(1.0, 24.0) - 1.0)).max(1.0);
-        let hold = downsample.clamp(1.0, 64.0);
-        let tone = tone.clamp(0.0, 1.0);
+        let drive = 10f32.powf(safe_db(drive_db).clamp(-12.0, 36.0) / 20.0);
+        let mix = safe_unit(mix);
+        let steps = (2f32.powf(safe_bit_depth(bit_depth) - 1.0)).max(1.0);
+        let hold = safe_downsample(downsample);
+        let tone = safe_unit(tone);
         let alpha = 0.05 + 0.94 * tone;
 
         for sample in samples.iter_mut() {

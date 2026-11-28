@@ -4,6 +4,7 @@
 //! high-shelf, low-pass and high-pass modes. Bands are stored in a shared
 //! handle so the UI thread can change them while the audio thread renders.
 
+use crate::validate::{safe_db, safe_frequency, safe_q};
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,15 +50,33 @@ pub struct EqBand {
 
 impl EqBand {
     pub fn peaking(frequency: f32, q: f32, gain_db: f32) -> Self {
-        Self { kind: EqFilterKind::Peaking, frequency, q, gain_db, enabled: true }
+        Self {
+            kind: EqFilterKind::Peaking,
+            frequency,
+            q,
+            gain_db,
+            enabled: true,
+        }
     }
 
     pub fn low_shelf(frequency: f32, gain_db: f32) -> Self {
-        Self { kind: EqFilterKind::LowShelf, frequency, q: 0.707, gain_db, enabled: true }
+        Self {
+            kind: EqFilterKind::LowShelf,
+            frequency,
+            q: 0.707,
+            gain_db,
+            enabled: true,
+        }
     }
 
     pub fn high_shelf(frequency: f32, gain_db: f32) -> Self {
-        Self { kind: EqFilterKind::HighShelf, frequency, q: 0.707, gain_db, enabled: true }
+        Self {
+            kind: EqFilterKind::HighShelf,
+            frequency,
+            q: 0.707,
+            gain_db,
+            enabled: true,
+        }
     }
 }
 
@@ -71,14 +90,13 @@ struct Coefficients {
 }
 
 fn coefficients(band: &EqBand, sample_rate: f32) -> Coefficients {
-    let nyquist = sample_rate * 0.5;
-    let freq = band.frequency.clamp(10.0, nyquist - 10.0);
-    let q = band.q.clamp(0.1, 18.0);
-    let w0 = 2.0 * std::f32::consts::PI * freq / sample_rate;
+    let freq = safe_frequency(band.frequency, sample_rate);
+    let q = safe_q(band.q);
+    let w0 = 2.0 * std::f32::consts::PI * freq / sample_rate.max(64.0);
     let cosw = w0.cos();
     let sinw = w0.sin();
     let alpha = sinw / (2.0 * q);
-    let a = 10f32.powf(band.gain_db / 40.0);
+    let a = 10f32.powf(safe_db(band.gain_db) / 40.0);
     let sqrt_a_2 = 2.0 * a.sqrt() * alpha;
 
     let (b0, b1, b2, a0, a1, a2) = match band.kind {
@@ -135,7 +153,11 @@ struct BiquadState {
 
 impl BiquadState {
     fn new(band: &EqBand, sample_rate: f32) -> Self {
-        Self { coeffs: coefficients(band, sample_rate), z1: 0.0, z2: 0.0 }
+        Self {
+            coeffs: coefficients(band, sample_rate),
+            z1: 0.0,
+            z2: 0.0,
+        }
     }
 
     fn set_band(&mut self, band: &EqBand, sample_rate: f32) {
@@ -190,7 +212,11 @@ impl ParametricEq {
     pub fn new(sample_rate: u32) -> Self {
         let sr = sample_rate as f32;
         let params = EqParams::with_defaults(sr);
-        let states = params.bands.iter().map(|b| BiquadState::new(b, sr)).collect();
+        let states = params
+            .bands
+            .iter()
+            .map(|b| BiquadState::new(b, sr))
+            .collect();
         Self {
             shared: Arc::new(Mutex::new(params.clone())),
             states,

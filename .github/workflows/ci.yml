@@ -10,25 +10,48 @@ env:
 
 jobs:
   libraries:
-    runs-on: ubuntu-latest
+    name: libraries (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Install audio dev libraries
+      - name: Install audio dev libraries (Linux)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Format
+        if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine --all-targets -- -D warnings
+        run: cargo clippy -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine -p aurivo-cli --all-targets -- -D warnings
       - name: Tests
-        run: cargo test -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine
+        run: cargo test -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine -p aurivo-cli
+      - name: Fuzz-style DSP tests
+        run: cargo test -p aurivo-dsp --test fuzz --test snapshots
+      - name: Benchmarks compile
+        run: cargo bench -p aurivo-dsp --no-run
       - name: Build libraries
         run: cargo build -p aurivo-core -p aurivo-dsp -p aurivo-audio-engine --release
 
   desktop:
+    name: desktop (windows)
     runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check desktop crate
+        run: cargo check -p aurivo-desktop --all-targets
+      - name: Test desktop crate
+        run: cargo test -p aurivo-desktop
+
+  desktop-macos:
+    name: desktop (macos)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

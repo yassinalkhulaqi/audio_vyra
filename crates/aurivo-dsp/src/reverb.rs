@@ -2,9 +2,10 @@
 //! all-pass filters in series. Room size controls feedback, damping controls
 //! high-frequency absorption in the comb feedback path.
 
-use std::sync::{Arc, Mutex};
 use crate::denormal::flush;
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use crate::validate::safe_unit;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct ReverbParams {
@@ -16,7 +17,12 @@ pub struct ReverbParams {
 
 impl Default for ReverbParams {
     fn default() -> Self {
-        Self { room_size: 0.6, damp: 0.4, wet: 0.25, dry: 0.85 }
+        Self {
+            room_size: 0.6,
+            damp: 0.4,
+            wet: 0.25,
+            dry: 0.85,
+        }
     }
 }
 
@@ -29,7 +35,11 @@ struct Comb {
 
 impl Comb {
     fn new(len: usize) -> Self {
-        Self { buffer: vec![0.0; len.max(1)], index: 0, filtered: 0.0 }
+        Self {
+            buffer: vec![0.0; len.max(1)],
+            index: 0,
+            filtered: 0.0,
+        }
     }
 
     fn process(&mut self, input: f32, feedback: f32, damp: f32) -> f32 {
@@ -54,7 +64,10 @@ struct Allpass {
 
 impl Allpass {
     fn new(len: usize) -> Self {
-        Self { buffer: vec![0.0; len.max(1)], index: 0 }
+        Self {
+            buffer: vec![0.0; len.max(1)],
+            index: 0,
+        }
     }
 
     fn process(&mut self, input: f32, feedback: f32) -> f32 {
@@ -146,10 +159,10 @@ impl Reverb {
         let (room, damp, wet, dry) = {
             let p = self.params.poll();
             (
-                p.room_size.clamp(0.0, 1.0),
-                p.damp.clamp(0.0, 1.0),
-                p.wet.clamp(0.0, 1.0),
-                p.dry.clamp(0.0, 1.0),
+                safe_unit(p.room_size),
+                safe_unit(p.damp),
+                safe_unit(p.wet),
+                safe_unit(p.dry),
             )
         };
         let feedback = 0.7 + 0.28 * room;

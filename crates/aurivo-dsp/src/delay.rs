@@ -2,9 +2,10 @@
 //! A fixed circular buffer (2 seconds) holds the delay line so the delay time
 //! can be changed at control rate without reallocating in the audio thread.
 
-use std::sync::{Arc, Mutex};
 use crate::denormal::flush;
 use crate::rt_param::{try_snapshot, try_update, RtParam};
+use crate::validate::{safe_ms, safe_unit};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct DelayParams {
@@ -16,7 +17,12 @@ pub struct DelayParams {
 
 impl Default for DelayParams {
     fn default() -> Self {
-        Self { time_ms: 300.0, feedback: 0.35, mix: 0.3, damp: 0.2 }
+        Self {
+            time_ms: 300.0,
+            feedback: 0.35,
+            mix: 0.3,
+            damp: 0.2,
+        }
     }
 }
 
@@ -88,11 +94,11 @@ impl Delay {
             (p.time_ms, p.feedback, p.mix, p.damp)
         };
         let len = self.buffer.len();
-        let delay_samples = ((time_ms * self.sample_rate / 1000.0) as usize)
-            .clamp(1, len - 1);
-        let feedback = feedback.clamp(0.0, 0.98);
-        let mix = mix.clamp(0.0, 1.0);
-        let damp = damp.clamp(0.0, 1.0);
+        let delay_samples =
+            ((safe_ms(time_ms) * self.sample_rate / 1000.0) as usize).clamp(1, len - 1);
+        let feedback = safe_unit(feedback).min(0.98);
+        let mix = safe_unit(mix);
+        let damp = safe_unit(damp);
 
         for sample in samples.iter_mut() {
             let input = *sample;

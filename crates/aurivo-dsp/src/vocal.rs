@@ -2,9 +2,10 @@
 //! bank and tremolo. Formant targets are the classic F1/F2/F3 frequencies of
 //! five vowels and can be morphed continuously by a fractional vowel index.
 
-use std::sync::{Arc, Mutex};
-use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::denormal::flush;
+use crate::rt_param::{try_snapshot, try_update, RtParam};
+use crate::validate::{safe_carrier_hz, safe_unit, safe_vowel};
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
 pub struct VocalParams {
@@ -17,7 +18,13 @@ pub struct VocalParams {
 
 impl Default for VocalParams {
     fn default() -> Self {
-        Self { mode: 0, carrier_hz: 40.0, vowel: 0.0, depth: 0.6, mix: 0.6 }
+        Self {
+            mode: 0,
+            carrier_hz: 40.0,
+            vowel: 0.0,
+            depth: 0.6,
+            mix: 0.6,
+        }
     }
 }
 
@@ -146,7 +153,7 @@ impl Vocal {
     }
 
     fn formant_targets(vowel: f32) -> [f32; 3] {
-        let v = vowel.clamp(0.0, 4.0);
+        let v = safe_vowel(vowel);
         let lo = v.floor() as usize;
         let hi = (lo + 1).min(4);
         let frac = v - lo as f32;
@@ -165,9 +172,9 @@ impl Vocal {
             let p = self.params.poll();
             (p.mode, p.carrier_hz, p.vowel, p.depth, p.mix)
         };
-        let mix = mix.clamp(0.0, 1.0);
-        let depth = depth.clamp(0.0, 1.0);
-        let phase_step = carrier.clamp(1.0, 4000.0) / self.sample_rate;
+        let mix = safe_unit(mix);
+        let depth = safe_unit(depth);
+        let phase_step = safe_carrier_hz(carrier) / self.sample_rate;
         let targets = Self::formant_targets(vowel);
         for (band, freq) in self.filters.iter_mut().zip(targets.iter()) {
             band.update(*freq, 9.0, self.sample_rate);

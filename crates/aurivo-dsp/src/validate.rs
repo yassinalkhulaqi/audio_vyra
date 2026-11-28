@@ -7,35 +7,126 @@
 
 /// Clamp a time constant in milliseconds to a usable range.
 pub fn safe_ms(value: f32) -> f32 {
-    if value.is_finite() { value.clamp(0.0, 5000.0) } else { 0.0 }
+    if value.is_finite() {
+        value.clamp(0.0, 5000.0)
+    } else {
+        0.0
+    }
 }
 
 /// Clamp a compressor ratio. Values below 1:1 are expanded, so they are
 /// replaced by a neutral 1:1 rather than producing a division by zero.
 pub fn safe_ratio(value: f32) -> f32 {
-    if value.is_finite() && value >= 1.0 { value.clamp(1.0, 100.0) } else { 1.0 }
+    if value.is_finite() && value >= 1.0 {
+        value.clamp(1.0, 100.0)
+    } else {
+        1.0
+    }
 }
 
 /// Clamp a dB value.
 pub fn safe_db(value: f32) -> f32 {
-    if value.is_finite() { value.clamp(-120.0, 36.0) } else { 0.0 }
+    if value.is_finite() {
+        value.clamp(-120.0, 36.0)
+    } else {
+        0.0
+    }
 }
 
 /// Clamp a 0..1 mix or depth parameter.
 pub fn safe_unit(value: f32) -> f32 {
-    if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 }
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// Clamp a frequency to the Nyquist range of the current sample rate.
 pub fn safe_frequency(value: f32, sample_rate: f32) -> f32 {
-    let sr = if sample_rate.is_finite() && sample_rate >= 64.0 { sample_rate.max(64.0) } else { 48000.0 };
+    let sr = if sample_rate.is_finite() && sample_rate >= 64.0 {
+        sample_rate.max(64.0)
+    } else {
+        48000.0
+    };
     let max = sr * 0.5 - 10.0;
-    if value.is_finite() { value.clamp(10.0, max) } else { 1000.0 }
+    if value.is_finite() {
+        value.clamp(10.0, max)
+    } else {
+        1000.0
+    }
+}
+
+/// Clamp an LFO rate in Hz. Non-finite values fall back to a slow rate.
+pub fn safe_rate_hz(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.01, 20.0)
+    } else {
+        1.5
+    }
+}
+
+/// Clamp a bit depth used by the bitcrusher.
+pub fn safe_bit_depth(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(1.0, 24.0)
+    } else {
+        8.0
+    }
+}
+
+/// Clamp a downsample factor.
+pub fn safe_downsample(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(1.0, 64.0)
+    } else {
+        1.0
+    }
+}
+
+/// Clamp a resonant filter Q.
+pub fn safe_q(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.1, 18.0)
+    } else {
+        0.707
+    }
+}
+
+/// Clamp a pitch shift in semitones.
+pub fn safe_semitones(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(-24.0, 24.0)
+    } else {
+        0.0
+    }
+}
+
+/// Clamp a fractional vowel index into the formant bank.
+pub fn safe_vowel(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 4.0)
+    } else {
+        0.0
+    }
+}
+
+/// Clamp an oscillator carrier frequency.
+pub fn safe_carrier_hz(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(1.0, 4000.0)
+    } else {
+        40.0
+    }
 }
 
 /// Clamp an integer mode into a known range.
 pub fn safe_mode(value: i32, max: i32) -> i32 {
-    if value >= 0 && value <= max { value } else { 0 }
+    if value >= 0 && value <= max {
+        value
+    } else {
+        0
+    }
 }
 
 /// Convert a possibly non-finite f32 mode into a valid range.

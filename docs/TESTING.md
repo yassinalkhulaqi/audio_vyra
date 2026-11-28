@@ -10,6 +10,9 @@ The test suite is split by the kind of guarantee it provides.
 | DSP integration | `crates/aurivo-dsp/tests/basic.rs`, `effects.rs` | Each processor produces the expected shape of output |
 | DSP waveform | `crates/aurivo-dsp/tests/waveforms.rs` | Frequency response, delay timing, reverb tail, pitch direction |
 | DSP property | `crates/aurivo-dsp/tests/property.rs`, `rt_safety.rs`, `correctness.rs`, `bypass.rs` | Silence stays silent, finite output under hostile input/params, bypass transparency, non-blocking parameter snapshots |
+| DSP fuzz | `crates/aurivo-dsp/tests/fuzz.rs` | Deterministic SplitMix64 sweeps over the full f32 bit space, concurrent parameter writers, chain reordering, hostile buffers |
+| DSP golden | `crates/aurivo-dsp/tests/snapshots.rs` | Quantised FNV-1a checksums of fixed signals catch coefficient and envelope drift |
+| DSP benchmark | `crates/aurivo-dsp/benches/dsp_chain.rs` | Per-effect and full-chain ns/sample on 128-sample blocks |
 | Engine integration | `crates/aurivo-audio-engine/tests/*.rs` | Chain/state round-trips, WAV files, resampler continuity, latency counters, automation, control mapping |
 | Desktop persistence | `apps/desktop/src-tauri/src/{config,presets,paths}.rs` `#[cfg(test)]` modules | Migration, validation, atomic writes, path safety |
 
@@ -23,7 +26,28 @@ Tauri runtime on machines with limited disk space.
 cargo test --workspace
 cargo test -p aurivo-dsp -- --test-threads=1
 cargo test -p aurivo-audio-engine waveforms
+cargo test -p aurivo-dsp --test fuzz
+cargo test -p aurivo-dsp --test snapshots
+cargo bench -p aurivo-dsp
 ```
+
+## Quality hardening
+
+The fuzz suite deliberately writes `NaN`, infinities, subnormals and arbitrary
+bit patterns into every parameter handle. It exposed real defects where a
+processor's `clamp` propagated a non-finite value into its feedback state; the
+fix was to sanitise parameters at the point of use with the `validate::safe_*`
+helpers and to add a regression case to `fuzz.rs`. When adding an effect, follow
+the same pattern: do not trust a shared handle's contents inside the audio
+callback.
+
+Golden vectors quantise each output sample to milliseconds before hashing, so
+platform differences in the last bits of `sin`, `powf` or `tanh` do not break
+the vectors. Update a constant only when a behaviour change is intentional.
+
+The benchmark harness is dependency-free (`harness = false`) so it works
+offline. Treat its output as an order-of-magnitude guard, not a precise
+measurement; use a release build for comparable numbers.
 
 Run DSP tests single-threaded when debugging shared-handle behaviour to make
 failures deterministic.
