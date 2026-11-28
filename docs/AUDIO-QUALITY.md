@@ -59,6 +59,15 @@ The final chain stage is a feed-forward peak limiter with a -3 dB threshold,
 EQ and distortion but is not a look-ahead brick-wall limiter. If you need
 strict broadcast ceilings, add an external limiter after AURIVO.
 
+### Mastering tools
+
+`LookAheadLimiter` and `LoudnessMeter` in `aurivo-dsp` are opt-in tools for
+recording review. The limiter uses a 5 ms delay line so gain reduction starts
+*before* the peak reaches the output, with a hard ceiling after the gain stage.
+The meter approximates K-weighted momentary loudness in LUFS and tracks true
+peak with a conservative oversampled estimate. Neither is in the default
+monitoring chain because both add latency or require a long measurement window.
+
 ### Denormals
 
 Feedback state is flushed below `1e-37`, safely inside the subnormal range of
