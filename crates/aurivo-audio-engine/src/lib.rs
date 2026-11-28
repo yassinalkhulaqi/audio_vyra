@@ -21,7 +21,7 @@ use aurivo_dsp::{
     VocalParams,
 };
 use chain::EffectChain;
-use channels::downmix_into;
+use channels::{downmix_into, StereoWidener};
 use control::{ControlBinding, ControlMap, ControlMessage};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use latency::LatencyTracker;
@@ -77,6 +77,7 @@ pub struct AudioEngine {
     automation: Arc<Mutex<AutomationBank>>,
     automation_base: Arc<Mutex<BTreeMap<String, f32>>>,
     control_map: Arc<Mutex<ControlMap>>,
+    stereo_widener: Arc<Mutex<StereoWidener>>,
     midi_parser: Arc<Mutex<MidiParser>>,
     midi_router: Arc<Mutex<MidiRouter>>,
     playback_stream: Option<cpal::Stream>,
@@ -158,6 +159,7 @@ impl AudioEngine {
             automation: Arc::new(Mutex::new(AutomationBank::new())),
             automation_base: Arc::new(Mutex::new(BTreeMap::new())),
             control_map: Arc::new(Mutex::new(ControlMap::new())),
+            stereo_widener: Arc::new(Mutex::new(StereoWidener::new(0.0))),
             midi_parser: Arc::new(Mutex::new(MidiParser::new())),
             midi_router: Arc::new(Mutex::new(MidiRouter::new())),
             playback_stream: None,
@@ -197,6 +199,20 @@ impl AudioEngine {
             }
             Err(_) => false,
         }
+    }
+
+    /// Set stereo width on two-channel output (0 = dual mono, 1 = wide).
+    pub fn set_stereo_width(&self, width: f32) {
+        if let Ok(mut widener) = self.stereo_widener.lock() {
+            widener.set_width(width);
+        }
+    }
+
+    pub fn stereo_width(&self) -> f32 {
+        self.stereo_widener
+            .lock()
+            .map(|widener| widener.width())
+            .unwrap_or(0.0)
     }
 
     /// Parse and route raw MIDI bytes through the control map.
@@ -380,6 +396,7 @@ impl AudioEngine {
         let resampler = self.resampler.clone();
         let rt_stats = self.rt_stats.clone();
         let latency = self.latency.clone();
+        let stereo_widener = self.stereo_widener.clone();
         let buffered_samples = self.buffered_samples.clone();
         let mut mono_in = vec![0.0f32; 512];
         let mut resampled = vec![0.0f32; 1024];
@@ -415,6 +432,18 @@ impl AudioEngine {
                             0
                         }
                     };
+                    if out_ch == 2 {
+                        if let Ok(mut widener) = stereo_widener.try_lock() {
+                            if widener.width() > 0.0 {
+                                for frame in data.as_chunks_mut::<2>().0 {
+                                    let mono = 0.5 * (frame[0] + frame[1]);
+                                    widener.process_frame(mono, frame);
+                                }
+                            }
+                        } else {
+                            rt_stats.bump_resampler();
+                        }
+                    }
                     if written < data.len() {
                         underruns.fetch_add((data.len() - written) as u64, Ordering::Relaxed);
                         data[written..].fill(0.0);

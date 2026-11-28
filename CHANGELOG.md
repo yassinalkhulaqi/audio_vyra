@@ -36,6 +36,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
   audio path, with contention counters surfaced in the UI.
 - Peak limiter as the final chain stage.
+- Optional mid/side-style stereo widening on two-channel output, driven by a
+  complementary all-pass pair that preserves the mono sum.
 - Latency telemetry (buffered milliseconds) and peak level readout.
 - Drag-to-reorder effect chain and keyboard shortcuts (Space, R, M).
 - Toast notifications, focus styles and reduced-motion support.

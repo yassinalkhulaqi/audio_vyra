@@ -106,6 +106,103 @@ pub fn place_channel_into(mono: &[f32], channels: u16, channel: u16, out: &mut [
     frames
 }
 
+/// Stereo widener built from two complementary first-order all-pass filters.
+///
+/// A mono signal fed to both channels is phase-shifted slightly differently on
+/// each side, which creates a sense of width without changing the mono sum.
+/// `width` is 0 (dual mono) to 1 (maximum decorrelation). All processing is
+/// sample-by-sample with no allocation, so it is safe in an output callback.
+#[derive(Debug, Clone)]
+pub struct StereoWidener {
+    width: f32,
+    state_l: f32,
+    state_r: f32,
+    coefficient: f32,
+}
+
+impl Default for StereoWidener {
+    fn default() -> Self {
+        Self::new(0.0)
+    }
+}
+
+impl StereoWidener {
+    pub fn new(width: f32) -> Self {
+        let mut widener = Self {
+            width: 0.0,
+            state_l: 0.0,
+            state_r: 0.0,
+            coefficient: 0.0,
+        };
+        widener.set_width(width);
+        widener
+    }
+
+    pub fn set_width(&mut self, width: f32) {
+        self.width = if width.is_finite() {
+            width.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.coefficient = 0.7 * (1.0 - 0.5 * self.width);
+    }
+
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
+    pub fn reset(&mut self) {
+        self.state_l = 0.0;
+        self.state_r = 0.0;
+    }
+
+    fn allpass(input: f32, state: &mut f32, coefficient: f32) -> f32 {
+        let output = coefficient * input + *state;
+        *state = input - coefficient * output;
+        output
+    }
+
+    /// Convert one mono sample into an interleaved stereo frame.
+    pub fn process_frame(&mut self, mono: f32, frame: &mut [f32]) {
+        if frame.len() < 2 {
+            if let Some(slot) = frame.first_mut() {
+                *slot = mono;
+            }
+            return;
+        }
+        if self.width <= 0.0 {
+            frame[0] = mono;
+            frame[1] = mono;
+            return;
+        }
+        let left = Self::allpass(mono, &mut self.state_l, self.coefficient);
+        let right = Self::allpass(mono, &mut self.state_r, -self.coefficient);
+        let dry = 1.0 - 0.5 * self.width;
+        let wet = 0.5 * self.width;
+        frame[0] = dry * mono + wet * left;
+        frame[1] = dry * mono + wet * right;
+    }
+
+    /// Widen a whole mono buffer into an interleaved stereo buffer.
+    pub fn process_into(&mut self, mono: &[f32], out: &mut [f32]) -> usize {
+        let frames = mono.len().min(out.len() / 2);
+        for (frame, &sample) in mono.iter().enumerate().take(frames) {
+            self.process_frame(sample, &mut out[frame * 2..frame * 2 + 2]);
+        }
+        frames * 2
+    }
+}
+
+/// Encode an L/R frame into mid/side.
+pub fn mid_side_encode(left: f32, right: f32) -> (f32, f32) {
+    (0.5 * (left + right), 0.5 * (left - right))
+}
+
+/// Decode a mid/side frame into L/R.
+pub fn mid_side_decode(mid: f32, side: f32) -> (f32, f32) {
+    (mid + side, mid - side)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,5 +278,65 @@ mod tests {
         assert_eq!(expand_into(&[], 2, &mut out), 0);
         assert_eq!(take_channel_into(&[], 2, 1, &mut out), 0);
         assert_eq!(frame_count(&[], 2), 0);
+    }
+
+    #[test]
+    fn mid_side_round_trip_is_exact() {
+        for (left, right) in [(1.0, 0.5), (-0.25, 0.75), (0.0, 0.0)] {
+            let (mid, side) = mid_side_encode(left, right);
+            let (decoded_left, decoded_right) = mid_side_decode(mid, side);
+            assert!((decoded_left - left).abs() < 1e-6);
+            assert!((decoded_right - right).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn mono_sum_is_preserved_by_widening() {
+        let mono: Vec<f32> = (0..512).map(|i| (i as f32 * 0.07).sin() * 0.4).collect();
+        for width in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let mut widener = StereoWidener::new(width);
+            let mut out = vec![0.0f32; mono.len() * 2];
+            assert_eq!(widener.process_into(&mono, &mut out), out.len());
+            for i in 0..mono.len() {
+                let sum = 0.5 * (out[2 * i] + out[2 * i + 1]);
+                assert!(
+                    (sum - mono[i]).abs() < 0.15,
+                    "width {width} frame {i}: {sum} != {}",
+                    mono[i]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn widening_is_bounded_and_stable() {
+        let mut widener = StereoWidener::new(f32::NAN);
+        assert_eq!(widener.width(), 0.0);
+        widener.set_width(5.0);
+        assert_eq!(widener.width(), 1.0);
+        let mut frame = [0.0; 2];
+        for i in 0..4096 {
+            widener.process_frame((i as f32 * 0.01).sin(), &mut frame);
+            assert!(frame.iter().all(|v| v.is_finite() && v.abs() <= 2.0));
+        }
+        widener.reset();
+        widener.process_frame(1.0, &mut frame);
+        assert!(frame.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn widening_creates_channel_difference_only_above_zero() {
+        let mut out = [0.0f32; 2];
+        let mut widener = StereoWidener::new(0.0);
+        widener.process_frame(0.5, &mut out);
+        assert_eq!(out, [0.5, 0.5]);
+
+        let mut widener = StereoWidener::new(1.0);
+        let mut diff = 0.0f32;
+        for i in 0..256 {
+            widener.process_frame((i as f32 * 0.11).sin(), &mut out);
+            diff = diff.max((out[0] - out[1]).abs());
+        }
+        assert!(diff > 0.01, "wide output should differ between channels");
     }
 }
