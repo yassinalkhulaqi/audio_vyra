@@ -10,3 +10,4 @@ cpal = "0.18"
 ringbuf = "0.4"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+midir = "0.11"
