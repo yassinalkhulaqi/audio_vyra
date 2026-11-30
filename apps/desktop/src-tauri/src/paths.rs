@@ -66,6 +66,7 @@ pub fn resolve_under(root: &Path, input: &str) -> Result<PathBuf, PathError> {
 
 /// Sanitise a user-supplied file name: keep alphanumerics, dash, underscore and
 /// dot, collapse everything else, and never allow a leading dot.
+#[allow(dead_code)]
 pub fn safe_file_name(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
@@ -86,6 +87,7 @@ pub fn safe_file_name(name: &str) -> String {
 
 /// Write bytes to disk atomically through a temporary file in the same
 /// directory, then rename. Existing files are never partially overwritten.
+#[allow(dead_code)]
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -106,6 +108,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 /// Ensure a directory exists inside `root` and return it.
+#[allow(dead_code)]
 pub fn ensure_dir(root: &Path, relative: &str) -> Result<PathBuf, PathError> {
     let dir = resolve_under(root, relative)?;
     fs::create_dir_all(&dir).map_err(|_| PathError::InvalidComponent)?;

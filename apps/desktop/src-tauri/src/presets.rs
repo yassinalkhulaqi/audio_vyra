@@ -152,6 +152,7 @@ pub fn migrate(mut preset: Preset) -> Preset {
 }
 
 /// Report any structural problems without rejecting the preset.
+#[allow(dead_code)]
 pub fn validate(preset: &Preset) -> Vec<String> {
     let mut problems = Vec::new();
     if preset.name.trim().is_empty() {
@@ -250,7 +251,7 @@ pub fn list_detailed(dir: &str) -> io::Result<Vec<PresetSummary>> {
             param_count: preset.params.len(),
         });
     }
-    summaries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    summaries.sort_by_key(|a| a.name.to_lowercase());
     Ok(summaries)
 }
 

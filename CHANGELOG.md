@@ -60,6 +60,12 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Changed
 
+- CI now runs the full gate on Windows, macOS and Linux: `fmt --check`;
+  `clippy --workspace --all-targets -D warnings`; `test --workspace`;
+  `build --workspace` + release libs; Tauri/ALSA system deps; DSP
+  fuzz/snapshot + JSON-state fuzz; bench compile; security audit;
+  desktop checked+tested on all three OSes. Pre-existing
+  `aurivo-desktop` clippy debt cleaned.
 - Frontend split into `index.html`, `styles.css` and `app.js`.
 - Effect chain contains twelve stages including the limiter.
 - Runtime effect registry with stable names, descriptors and builders for
