@@ -13,6 +13,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 
+/// Holds the live MIDI connection (dropping it disconnects).
+#[derive(Default)]
+struct MidiState(Mutex<Option<midir::MidiInputConnection<()>>>);
+
 fn app_root(app: &AppHandle) -> PathBuf {
     app.path()
         .app_config_dir()
@@ -553,9 +557,67 @@ fn get_vocal(state: State<'_, Mutex<AudioEngine>>) -> (i32, f32, f32, f32, f32) 
     state.lock().unwrap().vocal_params()
 }
 
+// ---- Real MIDI device input (midir) + control routing ----
+
+#[tauri::command]
+fn midi_list_inputs() -> Vec<String> {
+    aurivo_audio_engine::midi_input::list_inputs()
+}
+
+#[tauri::command]
+fn midi_connect(
+    app: AppHandle,
+    midi: State<'_, MidiState>,
+    port_index: usize,
+) -> Result<(), String> {
+    // Disconnect any existing connection first.
+    if let Ok(mut slot) = midi.0.lock() {
+        slot.take();
+    }
+    let app_for_cb = app.clone();
+    let connection = aurivo_audio_engine::midi_input::connect(port_index, move |bytes| {
+        let state = app_for_cb.state::<Mutex<AudioEngine>>();
+        if let Ok(engine) = state.lock() {
+            let _ = engine.handle_midi(bytes);
+        };
+    })?;
+    if let Ok(mut slot) = midi.0.lock() {
+        *slot = Some(connection);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn midi_disconnect(midi: State<'_, MidiState>) {
+    if let Ok(mut slot) = midi.0.lock() {
+        slot.take(); // drop disconnects
+    }
+}
+
+#[tauri::command]
+fn handle_midi(state: State<'_, Mutex<AudioEngine>>, bytes: Vec<u8>) {
+    state.lock().unwrap().handle_midi(&bytes);
+}
+
+#[tauri::command]
+fn midi_learn(state: State<'_, Mutex<AudioEngine>>, target: String) -> bool {
+    state.lock().unwrap().midi_learn(&target)
+}
+
+#[tauri::command]
+fn midi_cancel_learn(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    state.lock().unwrap().midi_cancel_learn()
+}
+
+#[tauri::command]
+fn midi_tempo(state: State<'_, Mutex<AudioEngine>>) -> f32 {
+    state.lock().unwrap().midi_tempo()
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(AudioEngine::new()))
+        .manage(MidiState::default())
         .setup(|app| {
             let cfg = config::load(config_path(app.handle())).unwrap_or_default();
             let engine = app.state::<Mutex<AudioEngine>>();
@@ -640,7 +702,14 @@ fn main() {
             move_effect,
             reorder_effects,
             set_vocal,
-            get_vocal
+            get_vocal,
+            midi_list_inputs,
+            midi_connect,
+            midi_disconnect,
+            handle_midi,
+            midi_learn,
+            midi_cancel_learn,
+            midi_tempo
         ])
         .run(tauri::generate_context!())
         .expect("error running AURIVO");
