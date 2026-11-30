@@ -7,6 +7,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Fixed
 
+- Desktop crate failed to build on `main`: Tauri 2 NSIS `installMode`
+  `perUser` is not a valid variant; use `currentUser`.
+
 - Tauri UI no longer fails at startup because the global API is enabled and
   initialization waits for `DOMContentLoaded`.
 - Command argument keys use the camelCase names Tauri expects.
