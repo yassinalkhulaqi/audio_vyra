@@ -35,6 +35,14 @@ pub struct PeakLimiter {
     gain: f32,
     sample_rate: f32,
     bypass: bool,
+    /// Optional look-ahead window in samples. `0` keeps the original
+    /// zero-latency feed-forward path bit-identical.
+    lookahead_samples: usize,
+    /// Preallocated delay line for the look-ahead path; never allocates in `process`.
+    delay: Vec<f32>,
+    write: usize,
+    /// Slowly-decaying running peak for the look-ahead path.
+    peak_hold: f32,
 }
 
 impl PeakLimiter {
@@ -49,7 +57,37 @@ impl PeakLimiter {
             gain: 1.0,
             sample_rate: sample_rate.max(1) as f32,
             bypass: false,
+            lookahead_samples: 0,
+            delay: Vec::new(),
+            write: 0,
+            peak_hold: 0.0,
         }
+    }
+
+    /// Look-ahead window in milliseconds. `0` disables look-ahead (original
+    /// zero-latency behaviour). Larger values add `ms` of latency but let gain
+    /// reduction start *before* a peak, avoiding hard-clipping artefacts; the
+    /// output ceiling is still never exceeded. Rebuilds the delay line; the
+    /// name and chain position are unchanged. Non-finite/negative → 0.
+    pub fn set_lookahead_ms(&mut self, ms: f32) {
+        let ms = safe_ms(ms);
+        let samples = ((self.sample_rate * ms / 1000.0) as usize).max(0);
+        if samples != self.lookahead_samples {
+            self.lookahead_samples = samples;
+            self.delay = vec![0.0; samples];
+            self.write = 0;
+            self.peak_hold = 0.0;
+        }
+    }
+
+    /// Current look-ahead window in samples (`0` = disabled).
+    pub fn lookahead_samples(&self) -> usize {
+        self.lookahead_samples
+    }
+
+    /// Added latency in milliseconds introduced by look-ahead.
+    pub fn added_latency_ms(&self) -> f32 {
+        self.lookahead_samples as f32 / self.sample_rate * 1000.0
     }
 
     pub fn set_params(&mut self, params: LimiterParams) {
@@ -61,7 +99,11 @@ impl PeakLimiter {
     }
 
     pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
-        Self::with_params(sample_rate, self.params.clone())
+        let mut rebuilt = Self::with_params(sample_rate, self.params.clone());
+        rebuilt.bypass = self.bypass;
+        // Preserve the configured look-ahead window, rescaled to the new rate.
+        rebuilt.set_lookahead_ms(self.added_latency_ms());
+        rebuilt
     }
 
     pub fn set_bypass(&mut self, bypass: bool) {
@@ -75,6 +117,9 @@ impl PeakLimiter {
     pub fn reset(&mut self) {
         self.envelope = 0.0;
         self.gain = 1.0;
+        self.write = 0;
+        self.peak_hold = 0.0;
+        self.delay.fill(0.0);
     }
 
     pub fn gain_reduction_db(&self) -> f32 {
@@ -89,6 +134,33 @@ impl PeakLimiter {
         let ceiling = safe_unit(self.params.ceiling).clamp(0.1, 1.0);
         let attack = envelope_coefficient(self.sample_rate, self.params.attack_ms);
         let release = envelope_coefficient(self.sample_rate, self.params.release_ms);
+
+        // Optional brick-wall look-ahead path: emit a `lookahead`-delayed
+        // signal, compute gain reduction from peaks seen ahead in time, and
+        // clamp to the ceiling. Never exceeds `ceiling`. No allocation.
+        if self.lookahead_samples > 0 {
+            for sample in samples.iter_mut() {
+                let input = if sample.is_finite() { *sample } else { 0.0 };
+                let delayed = self.delay[self.write];
+                self.delay[self.write] = input;
+                self.write = (self.write + 1) % self.delay.len();
+
+                self.peak_hold = self.peak_hold.max(input.abs());
+                let wanted = if self.peak_hold > threshold {
+                    threshold / self.peak_hold
+                } else {
+                    1.0
+                };
+                let ceiling_gain = (ceiling / threshold).min(1.0);
+                let wanted = wanted.min(ceiling_gain);
+                let coeff = if wanted < self.gain { attack } else { release };
+                self.gain = flush(coeff * self.gain + (1.0 - coeff) * wanted);
+                self.peak_hold *= 0.999;
+
+                *sample = flush((delayed * self.gain).clamp(-ceiling, ceiling));
+            }
+            return;
+        }
 
         for sample in samples.iter_mut() {
             let input = *sample;
@@ -202,5 +274,91 @@ mod tests {
             limiter.process(&mut buf);
             assert!(buf.iter().all(|v| v.is_finite()));
         }
+    }
+
+    // ---- optional look-ahead path ----
+
+    #[test]
+    fn lookahead_disabled_is_zero_latency_and_bit_identical() {
+        let mut a = PeakLimiter::new(48000);
+        let mut b = PeakLimiter::new(48000);
+        b.set_lookahead_ms(0.0);
+        let signal: Vec<f32> = (0..512).map(|i| (i as f32 * 0.1).sin() * 2.0).collect();
+        let mut buf_a = signal.clone();
+        let mut buf_b = signal.clone();
+        a.process(&mut buf_a);
+        b.process(&mut buf_b);
+        assert_eq!(buf_a, buf_b);
+        assert_eq!(a.lookahead_samples(), 0);
+        assert_eq!(a.added_latency_ms(), 0.0);
+    }
+
+    #[test]
+    fn lookahead_adds_expected_latency_and_delays_output() {
+        let mut limiter = PeakLimiter::new(48_000);
+        limiter.set_lookahead_ms(1.0); // 48 samples @ 48kHz
+        assert_eq!(limiter.lookahead_samples(), 48);
+        assert!((limiter.added_latency_ms() - 1.0).abs() < 1e-3);
+
+        // Quiet signal passes through after exactly `lookahead` samples delay.
+        let mut buf = vec![0.0f32; 256];
+        buf[0] = 0.5;
+        limiter.process(&mut buf);
+        // The impulse is emitted at index == lookahead_samples (not reduced).
+        assert!((buf[48] - 0.5).abs() < 1e-3, "impulse at {}", buf[48]);
+    }
+
+    #[test]
+    fn lookahead_never_exceeds_ceiling_and_stays_finite() {
+        let mut limiter = PeakLimiter::new(48_000);
+        limiter.set_lookahead_ms(5.0);
+        let ceiling = limiter.params().ceiling.clamp(0.1, 1.0);
+        let mut buf: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.3).sin() * 4.0).collect();
+        limiter.process(&mut buf);
+        assert!(buf.iter().all(|v| v.is_finite()));
+        assert!(buf.iter().all(|v| v.abs() <= ceiling + 1e-6));
+    }
+
+    #[test]
+    fn lookahead_survives_hostile_params_and_nan() {
+        let mut limiter = PeakLimiter::with_params(
+            48_000,
+            LimiterParams {
+                threshold_db: f32::NAN,
+                attack_ms: -1.0,
+                release_ms: f32::INFINITY,
+                ceiling: f32::NAN,
+            },
+        );
+        limiter.set_lookahead_ms(f32::NAN); // -> 0
+        limiter.set_lookahead_ms(2.0);
+        let mut buf = vec![f32::MAX / 4.0; 256];
+        buf[10] = f32::NAN;
+        buf[20] = f32::INFINITY;
+        limiter.process(&mut buf);
+        assert!(buf.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn lookahead_reset_clears_delay_line() {
+        let mut limiter = PeakLimiter::new(48_000);
+        limiter.set_lookahead_ms(1.0);
+        let mut buf = vec![1.0f32; 128];
+        limiter.process(&mut buf);
+        limiter.reset();
+        let mut silent = vec![0.0f32; 128];
+        limiter.process(&mut silent);
+        assert!(silent.iter().all(|v| v.abs() < 1e-6));
+    }
+
+    #[test]
+    fn rebuild_at_rate_preserves_lookahead_and_bypass() {
+        let mut limiter = PeakLimiter::new(48_000);
+        limiter.set_lookahead_ms(5.0); // 240 samples @ 48k
+        limiter.set_bypass(true);
+        let rebuilt = limiter.rebuild_at_rate(96_000);
+        assert!(rebuilt.is_bypassed());
+        // Same window in ms rescaled to the new rate.
+        assert!((rebuilt.added_latency_ms() - 5.0).abs() < 0.1);
     }
 }

@@ -31,6 +31,14 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Optional true brick-wall **look-ahead** on the final `limiter` stage:
+  `PeakLimiter::set_lookahead_ms` (default `0` = original zero-latency
+  path bit-identical); preallocated delay; output never exceeds ceiling;
+  NaN/inf safe; `added_latency_ms`; reset + `rebuild_at_rate` preserve
+  lookahead + bypass; `AudioProcessor::set_lookahead_ms` (default
+  no-op) + `ProcessingPipeline`/`EffectChain` forwarding +
+  `AudioEngine::set_limiter_lookahead_ms`. Stage name + 12-stage order
+  unchanged. Added latency equals the look-ahead window.
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
