@@ -31,6 +31,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Deterministic JSON-state fuzz tests: random JSON into `apply_state`
+  (engine) and `apply_preset` pure core (migrate + validate +
+  preset_to_state + apply_state); no panic; no non-finite output.
+  `serde_json` dev-dep on `aurivo-audio-engine`.
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
