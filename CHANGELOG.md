@@ -31,6 +31,13 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Real MIDI device input: `aurivo-audio-engine::midi_input` (`midir`
+  0.11) `list_inputs`, `connect(port_index, on_bytes)` (on `midir`'s
+  thread, not the audio RT callback; errors not panics; no-MIDI-hardware
+  safe). Feeds existing `AudioEngine::handle_midi` + control routing +
+  MIDI learn + tap-tempo. Desktop `MidiState` + commands
+  `midi_list_inputs`, `midi_connect`, `midi_disconnect`, `handle_midi`,
+  `midi_learn`, `midi_cancel_learn`, `midi_tempo`.
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
