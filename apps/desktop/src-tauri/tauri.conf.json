@@ -35,7 +35,7 @@
     ],
     "targets": ["msi", "nsis", "deb", "app", "dmg"],
     "windows": {
-      "nsis": { "installMode": "perUser" },
+      "nsis": { "installMode": "currentUser" },
       "wix": { "language": "en-US" }
     },
     "macOS": { "minimumSystemVersion": "10.15" },
