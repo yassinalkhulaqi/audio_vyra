@@ -1,57 +1,113 @@
 # Roadmap
 
-This file records the work that remains after the current workstreams. Items
-are grouped by value and risk so they can be picked up independently.
+This file records what is **already shipped**, what is **in flight on a
+branch**, and what **remains**, grouped by value and risk so items can be picked
+up independently. It is reconciled against `CHANGELOG.md` and the current
+`main`. Nothing here is a promise of order; every item is one focused branch
+(see `CONTRIBUTING.md`).
+
+> Branch prefixes: `feature/` `fix/` `test/` `docs/<short-name>`.
+> Before starting, run the full gate (`AGENTS.md`); merge order matters only
+> where noted.
+
+## Already shipped (was listed as open; verified in code + tests)
+
+These roadmap items are **done on `main`**; do not re-open them:
+
+- **Pure DSP core**, single mono ring buffer, non-blocking parameters, no
+  frontend bundler (ADRs in `docs/decisions/`).
+- **Device-rate chain rebuild** — processors rebuilt at the real device rate on
+  stream start; `from_shared` constructors; shared handles, order and bypass
+  preserved (`tests/rate_rebuild.rs`). *(was #6)*
+- **Anti-alias filtering** — 31-tap Hann-windowed sinc before downsampling,
+  enabled automatically when rates differ. *(was #8)*
+- **A/B compare** — two `AppState` snapshots + crossfade (`history.rs`,
+  engine `ab_*`, `tests/ab_history.rs`). *(was #11)*
+- **Recording latency compensation** — helpers on `AppState` snapshots.
+  *(was #12, partial; see below)*
+- **Effect slot registry** — runtime registry, stable names, descriptors,
+  builders; add/remove/move stages (`registry.rs`, `tests/registry.rs`).
+  *(was #13)*
+- **Automation** — tempo-synced automation with musical divisions; shared BPM;
+  free-running LFOs (shape/rate/depth); automation v2. *(partial #14; see below)*
+- **MIDI** — transport-agnostic parser (running status, sysex skip, realtime),
+  control routing, **MIDI learn**, **tap-tempo**, transport events. *(partial
+  #10; real device input still open)*
+- **Benchmarks** — dependency-free DSP microbenchmark; CI compiles benches.
+  *(partial #16; `criterion` still open)*
+- **Fuzz tests** — deterministic fuzz over arbitrary parameter bit patterns,
+  concurrent writers, golden checksums. *(partial #17; JSON-into-state still open)*
+- **Snapshot tests** — golden output buffers per effect. *(was #18)*
+- **Localisation** — UI strings extracted; English + French. *(partial #20)*
+- **Accessibility** — accessible markup, focus order, reduced-motion,
+  `docs/` accessibility notes; `feature/ui-v3-accessibility-i18n`. *(partial #19;
+  formal audit still open)*
+
+## In flight (focused branches; not yet on `main`)
+
+- `fix/tauri-nsis-install-mode` — fix pre-existing `main` desktop build
+  (`NSIS installMode perUser` → `currentUser`).
+- `docs/best-readme` — best-practice README rewrite.
+- `docs/reconcile-roadmap` — this file.
+- `docs/license` — MIT `LICENSE` + `Cargo.toml` `license` fields.
+- `fix/config-migration` — versioned config envelope + legacy migration. *(was #4)*
+- `feature/preset-collision-policy` — no silent overwrite; explicit
+  `overwrite`. *(was #5)*
+- `feature/lookahead-limiter` — optional true brick-wall look-ahead on the
+  final `limiter` stage (name/12-stage order unchanged). *(was #9)*
+- `test/fuzz-json-state` — fuzz random JSON into `apply_preset` /
+  `apply_state`. *(completes #17)*
+- `feature/ci-full-matrix` — full workspace gate on 3 OSes. *(was #1)*
+- `feature/real-midi-input` — real `midir` device input + Tauri event bridge.
+  *(completes #10)*
 
 ## High value, low risk
 
-1. **Desktop crate in CI** — the workflow now checks and tests it on
-   `windows-latest`; add a macOS and Linux build matrix with WebKit dependencies.
-2. **Formatter gate** — `cargo fmt --all -- --check` is now blocking; run the
-   formatter across the workspace once to make the whole tree compliant.
-3. **Factory preset artwork** — replace the generated placeholder icons with
+1. **Formatter compliance** — `cargo fmt --all` then make `fmt --check`
+   blocking. *(verified already clean on `main`)*
+2. **Factory preset artwork** — replace generated placeholder icons with
    designed artwork before a public release.
-4. **Config migration** — detect older flat configs (only `gain_db` and device
-   names) and wrap them in a versioned envelope.
-5. **Preset collision policy** — ask before overwriting a preset whose
-   sanitised file name matches an existing one.
+3. **CI audit** — `cargo audit` / `cargo deny` on the workspace.
 
 ## High value, medium risk
 
-6. **Device-rate chain rebuild** — processors currently cache the sample rate
-   from construction. Add `from_shared` constructors so the chain can be
-   rebuilt at the real device rate when the stream starts.
-7. **Per-channel DSP** — process input channels independently instead of
-   downmixing, with a UI choice between mono and stereo operation.
-8. **Anti-alias filtering** — add a short FIR decimation stage before extreme
-   downsampling in `LinearResampler`.
-9. **Look-ahead limiter** — add a small delay line and peak detector for a
-   true brick-wall ceiling.
-10. **Real MIDI input** — feed `ControlMap::apply` from `midir` messages with a
-    Tauri event bridge.
+4. **Per-channel DSP** — process input channels independently instead of
+   downmixing; UI choice between mono and stereo operation. *(was #7)*
+5. **Automation curves** — expose LFO **phase** + **shape** per route in
+   presets/`AppState`; `AutomationBank` currently exposes
+   shape/rate/depth/enabled but **not phase**, and automation is **not**
+   persisted in `AppState`. *(was #14; verify current v2 persistence first)*
+6. **`criterion` benches** — real `criterion` benches for the DSP chain and
+   per-effect cost in release. *(was #16)*
+7. **Recording latency compensation** — align recorded file with monitored
+   signal using the buffered-latency estimate end-to-end. *(was #12)*
+8. **Accessibility audit** — verify labels, focus order, screen-reader
+   announcements in the WebView. *(was #19)*
+9. **Localisation completeness** — extract remaining UI strings; add more
+   languages. *(was #20)*
 
 ## Features
 
-11. **A/B compare** — hold two `AppState` snapshots and crossfade between them.
-12. **Recording latency compensation** — align the recorded file with the
-    monitored signal using the buffered-latency estimate.
-13. **Effect slot registry** — allow adding arbitrary effects at runtime with
-    a factory keyed by name; requires stable shared handles for every effect.
-14. **Automation curves** — expose LFO phase and shape per route in presets.
-15. **Spectrum peak-hold settings** — configurable decay and log-frequency
+10. **Real MIDI input** — see in-flight `feature/real-midi-input`.
+11. **Spectrum peak-hold settings** — configurable decay and log-frequency
     resolution.
+12. **Runtime-resizable history**, configurable undo depth.
+13. **Offline render / export** — render `AppState` chain to WAV faster than
+    real time (CLI + app).
 
 ## Quality
 
-16. **Benchmarks** — add `criterion` benches for the DSP chain and measure
-    per-effect cost in a release build.
-17. **Fuzz tests** — feed random JSON into `apply_preset` and `apply_state`
-    to verify no panics or non-finite parameters.
-18. **Snapshot tests** — store golden output buffers for each effect at a
-    fixed sample rate and compare with a tolerance.
-19. **Accessibility audit** — verify labels, focus order and screen reader
-    announcements in the WebView.
-20. **Localisation** — extract UI strings into a resource file.
+14. **Deeper JSON fuzzing** — see in-flight `test/fuzz-json-state`.
+15. **Property-based testing** via `proptest` for state round-trips.
+16. **Windows/macOS/Linux real-device smoke tests** (manual checklist in
+    `docs/TESTING.md`; optional self-hosted runners).
+
+## Packaging & release
+
+17. **Installer packaging** — verify `msi`/`nsis`, `dmg`, `deb` artifacts;
+    fix `NSIS installMode` (in-flight); icons/artwork; `docs/INSTALLING.md`.
+18. **Code signing + notarization**; update channel; `docs/RELEASING.md`.
+19. **License** — `docs/license` adds MIT; confirm attribution needs.
 
 ## Explicitly out of scope for now
 
