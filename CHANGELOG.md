@@ -60,6 +60,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Changed
 
+- README rewritten as a best-practice front page: correct naming, full
+  feature matrix, accurate workspace layout (`vyra/`, `audio_vyra`, `aurivo-*`,
+  `aurivo-cli`, `i18n.js`), verification gate, docs index, license; and the
+  roadmap list. See `docs/best-readme`.
 - Frontend split into `index.html`, `styles.css` and `app.js`.
 - Effect chain contains twelve stages including the limiter.
 - Runtime effect registry with stable names, descriptors and builders for
