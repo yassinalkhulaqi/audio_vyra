@@ -60,6 +60,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Changed
 
+- `docs/ROADMAP.md` reconciled with shipped work + in-flight branches;
+  stale open items corrected.
 - Frontend split into `index.html`, `styles.css` and `app.js`.
 - Effect chain contains twelve stages including the limiter.
 - Runtime effect registry with stable names, descriptors and builders for
