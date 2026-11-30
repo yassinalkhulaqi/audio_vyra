@@ -193,6 +193,9 @@ pub fn validate(preset: &Preset) -> Vec<String> {
     problems
 }
 
+/// Low-level atomic write. **Overwrites** an existing preset with the same
+/// sanitised name; callers that need collision safety should use
+/// [`save_with`] or check [`exists`] first.
 pub fn save(dir: &str, preset: &Preset) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let preset = migrate(preset.clone());
@@ -207,6 +210,24 @@ pub fn save(dir: &str, preset: &Preset) -> io::Result<()> {
             Err(rename_error)
         }
     }
+}
+
+/// Whether a preset whose **sanitised** file name matches `name` already exists.
+pub fn exists(dir: &str, name: &str) -> bool {
+    preset_path(dir, name).exists()
+}
+
+/// Collision-safe save: refuses to overwrite an existing preset (sanitised
+/// name match) unless `overwrite` is explicitly `true`. Returns
+/// [`io::ErrorKind::AlreadyExists`] on a collision. Atomic write preserved.
+pub fn save_with(dir: &str, preset: &Preset, overwrite: bool) -> io::Result<()> {
+    if !overwrite && exists(dir, &preset.name) {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("preset '{}' already exists; confirm overwrite", preset.name),
+        ));
+    }
+    save(dir, preset)
 }
 
 pub fn load(dir: &str, name: &str) -> io::Result<Preset> {
@@ -575,5 +596,48 @@ mod tests {
         }
         assert!(list.iter().all(|p| p.param_count > 5));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn save_with_refuses_to_overwrite_without_explicit_flag() {
+        let dir = temp_dir("collision");
+        let path = dir.to_str().unwrap();
+        let preset = Preset::default(); // name "Untitled"
+        save_with(path, &preset, false).unwrap();
+        assert!(exists(path, "Untitled"));
+
+        // Second save with overwrite=false is rejected, kind AlreadyExists.
+        let err = save_with(path, &preset, false).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+
+        // Explicit overwrite succeeds.
+        save_with(path, &preset, true).unwrap();
+
+        // Original untouched on collision (no partial write).
+        assert!(dir.join("Untitled.json").exists());
+        assert!(!dir.join("Untitled.json.tmp").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn collision_uses_sanitised_file_name() {
+        let dir = temp_dir("sanitised-collision");
+        let path = dir.to_str().unwrap();
+        let mut a = Preset::default();
+        a.name = "My Preset".into(); // sanitises to My_Preset
+        save_with(path, &a, false).unwrap();
+
+        let mut b = Preset::default();
+        b.name = "My_Preset".into(); // different raw name, same sanitised target
+        assert!(exists(path, &b.name));
+        let err = save_with(path, &b, false).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn exists_is_false_for_missing_preset() {
+        let dir = temp_dir("missing");
+        assert!(!exists(dir.to_str().unwrap(), "nope"));
     }
 }

@@ -349,8 +349,9 @@ fn list_presets(dir: String) -> Result<Vec<String>, String> {
     presets::list(&dir).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn save_preset(dir: String, preset: Preset) -> Result<(), String> {
-    presets::save(&dir, &preset).map_err(|e| e.to_string())
+fn save_preset(dir: String, preset: Preset, overwrite: Option<bool>) -> Result<(), String> {
+    // Collision-safe: never silently overwrite; caller must pass overwrite=true.
+    presets::save_with(&dir, &preset, overwrite.unwrap_or(false)).map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn install_factory_presets(dir: String) -> Result<Vec<String>, String> {
