@@ -645,3 +645,98 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("error running AURIVO");
 }
+
+#[cfg(test)]
+mod fuzz_preset_json {
+    //! Deterministic fuzz: arbitrary JSON -> apply_preset pure core; no panic,
+    //! no non-finite output. `apply_preset` (Tauri) needs runtime State, so we
+    //! fuzz its pure pipeline: migrate -> validate -> preset_to_state -> apply_state.
+    use super::*;
+    use aurivo_audio_engine::{AppState, AudioEngine};
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+    }
+
+    fn gen(rng: &mut Rng, depth: u32) -> serde_json::Value {
+        use serde_json::Value;
+        if depth == 0 {
+            return match rng.next() % 4 {
+                0 => Value::Null,
+                1 => Value::Bool(rng.next() % 2 == 0),
+                2 => Value::Number((rng.next() as i64).into()),
+                _ => Value::String(format!("s{}", rng.next() % 100)),
+            };
+        }
+        match rng.next() % 7 {
+            0 => Value::Null,
+            1 => Value::Bool(rng.next() % 2 == 0),
+            2 => Value::Number((rng.next() as i64).into()),
+            3 => serde_json::Number::from_f64((rng.next() as i64) as f64 / 7.0)
+                .map(Value::Number)
+                .unwrap_or(Value::Null),
+            4 => Value::String(format!("n{}", rng.next() % 50)),
+            5 => Value::Array((0..rng.next() % 4).map(|_| gen(rng, depth - 1)).collect()),
+            _ => {
+                let mut o = serde_json::Map::new();
+                for key in [
+                    "name",
+                    "params",
+                    "enabled",
+                    "chain",
+                    "eq_bands",
+                    "version",
+                    "gain_db",
+                    "delay_time",
+                    "x",
+                ] {
+                    if rng.next() % 2 == 0 {
+                        o.insert(key.into(), gen(rng, depth - 1));
+                    }
+                }
+                Value::Object(o)
+            }
+        }
+    }
+
+    fn finite(s: &AppState) -> bool {
+        s.input_gain_db.is_finite()
+            && s.output_gain_db.is_finite()
+            && s.pitch_semitones.is_finite()
+            && s.delay.iter().all(|v| v.is_finite())
+            && s.reverb.iter().all(|v| v.is_finite())
+            && s.distortion.iter().all(|v| v.is_finite())
+            && s.modulation.iter().all(|v| v.is_finite())
+            && s.vocal.iter().all(|v| v.is_finite())
+            && s.eq_bands
+                .iter()
+                .all(|b| b.frequency.is_finite() && b.q.is_finite() && b.gain_db.is_finite())
+    }
+
+    #[test]
+    fn fuzz_random_json_into_apply_preset_never_panics_or_poisons() {
+        let engine = AudioEngine::new();
+        let mut rng = Rng(0x2545f4914f6cdd1d);
+        for _ in 0..4000 {
+            let text = serde_json::to_string(&gen(&mut rng, 4)).unwrap();
+            if let Ok(preset) = serde_json::from_str::<Preset>(&text) {
+                let preset = presets::migrate(preset);
+                let _ = presets::validate(&preset); // no panic
+                let mut snapshot = preset_to_state(&preset);
+                if snapshot.eq_bands.is_empty() {
+                    snapshot.eq_bands = engine.eq_bands();
+                }
+                engine.apply_state(&snapshot); // no panic
+                assert!(finite(&engine.state()), "non-finite after preset {text}");
+            }
+        }
+    }
+}
