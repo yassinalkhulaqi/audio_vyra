@@ -17,6 +17,7 @@ pub struct Config {
 }
 
 impl Default for Config {
+    #[allow(clippy::derivable_impls)]
     fn default() -> Self {
         Self {
             input_device: None,
