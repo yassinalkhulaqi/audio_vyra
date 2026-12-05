@@ -38,6 +38,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   (engine) and `apply_preset` pure core (migrate + validate +
   preset_to_state + apply_state); no panic; no non-finite output.
   `serde_json` dev-dep on `aurivo-audio-engine`.
+- MIT `LICENSE`; `license = "MIT"` on every crate (was no license / all
+  rights reserved).
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
@@ -69,6 +71,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 - `docs/ROADMAP.md` reconciled with shipped work + in-flight branches;
   stale open items corrected.
+- README rewritten as a best-practice front page: correct naming, full
+  feature matrix, accurate workspace layout (`vyra/`, `audio_vyra`, `aurivo-*`,
+  `aurivo-cli`, `i18n.js`), verification gate, docs index, license; and the
+  roadmap list. See `docs/best-readme`.
 - Frontend split into `index.html`, `styles.css` and `app.js`.
 - Effect chain contains twelve stages including the limiter.
 - Runtime effect registry with stable names, descriptors and builders for
