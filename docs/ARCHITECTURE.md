@@ -137,5 +137,7 @@ the spectrum uses `requestAnimationFrame`.
 ## 9. Deliberate non-goals
 
 - No plugin host (CLAP/VST) in this phase.
-- No MIDI or automation yet.
-- No look-ahead limiter; the current limiter is feed-forward with a ceiling.
+- No external MIDI device backend in the engine. MIDI parsing and routing are
+  transport-agnostic (`midi.rs`); a platform backend only has to feed raw bytes.
+- No look-ahead limiter in the default chain. `aurivo-dsp::mastering` contains
+  one, but the chain's final `limiter` stage is feed-forward with a ceiling.

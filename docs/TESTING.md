@@ -16,9 +16,10 @@ The test suite is split by the kind of guarantee it provides.
 | Engine integration | `crates/aurivo-audio-engine/tests/*.rs` | Chain/state round-trips, WAV files, resampler continuity, latency counters, automation, control mapping |
 | Desktop persistence | `apps/desktop/src-tauri/src/{config,presets,paths}.rs` `#[cfg(test)]` modules | Migration, validation, atomic writes, path safety |
 
-The desktop persistence modules are also compiled by a small harness that
-includes them as plain modules, so they can be tested without building the full
-Tauri runtime on machines with limited disk space.
+The desktop persistence modules keep their tests inline as `#[cfg(test)]`
+modules and run with `cargo test -p aurivo-desktop`, which links the Tauri
+runtime. The library crates need no Tauri system dependencies, so they can be
+tested on a headless machine (see `docs/DEVELOPMENT.md`).
 
 ## Commands
 
