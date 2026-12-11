@@ -36,6 +36,11 @@ fn default_paths(_app: AppHandle) -> (String, String, String) {
     )
 }
 
+#[tauri::command]
+fn parameter_schema() -> Vec<aurivo_audio_engine::params::ParamDescriptor> {
+    aurivo_audio_engine::params::descriptors().to_vec()
+}
+
 fn preset_to_state(p: &Preset) -> AppState {
     let mut s = AppState::default();
     let get = |k: &str| p.params.get(k).copied();
@@ -623,6 +628,7 @@ fn main() {
             reset_rt_stats,
             buffered_ms,
             default_paths,
+            parameter_schema,
             automation_routes,
             add_automation,
             remove_automation,
