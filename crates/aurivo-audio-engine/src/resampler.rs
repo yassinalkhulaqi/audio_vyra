@@ -66,12 +66,18 @@ impl FirLowpass {
     }
 }
 
+/// Upper bound on buffered source samples. The buffer is allocated once at
+/// construction and never grows in an audio callback; pathological rate
+/// mismatches drop samples and increment [`LinearResampler::dropped`].
+pub const MAX_PENDING: usize = 16_384;
+
 /// Stateful linear interpolator with a fractional read position.
 #[derive(Debug)]
 pub struct LinearResampler {
     step: f64,
     pos: f64,
     pending: Vec<f32>,
+    dropped: u64,
     anti_alias: Option<FirLowpass>,
     anti_alias_enabled: bool,
 }
@@ -82,7 +88,8 @@ impl LinearResampler {
         Self {
             step: ratio(from_rate, to_rate),
             pos: 0.0,
-            pending: Vec::with_capacity(4096),
+            pending: Vec::with_capacity(MAX_PENDING),
+            dropped: 0,
             anti_alias: None,
             anti_alias_enabled: false,
         }
@@ -130,6 +137,17 @@ impl LinearResampler {
         self.pending.len()
     }
 
+    /// Allocated capacity of the pending buffer. It is fixed after
+    /// construction and never grows while processing.
+    pub fn pending_capacity(&self) -> usize {
+        self.pending.capacity()
+    }
+
+    /// Source samples discarded because the pending buffer was full.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
     /// Discard buffered audio and reset the read position.
     pub fn reset(&mut self) {
         self.pos = 0.0;
@@ -141,27 +159,39 @@ impl LinearResampler {
 
     /// Interpolate as many destination samples as `dst` can hold.
     ///
-    /// Returns the number of destination samples written. Unwritten slots are
-    /// left untouched so callers can zero-fill them or count an underrun.
+    /// Source samples are fed and drained in rounds so the pending buffer
+    /// never needs to hold the whole block. Returns the number of destination
+    /// samples written. Unwritten slots are left untouched so callers can
+    /// zero-fill them or count an underrun.
     pub fn process(&mut self, src: &[f32], dst: &mut [f32]) -> usize {
-        for &sample in src {
-            let value = match &mut self.anti_alias {
-                Some(filter) => filter.process(sample),
-                None => sample,
-            };
-            self.pending.push(value);
-        }
         let mut written = 0;
-        while written < dst.len() && self.pos + 1.0 < self.pending.len() as f64 {
-            let i = self.pos.floor() as usize;
-            let frac = (self.pos - i as f64) as f32;
-            let a = self.pending[i];
-            let b = self.pending[i + 1];
-            dst[written] = a + (b - a) * frac;
-            written += 1;
-            self.pos += self.step;
+        let mut fed = 0;
+        while fed < src.len() {
+            let room = MAX_PENDING - self.pending.len();
+            let take = room.min(src.len() - fed);
+            for &sample in &src[fed..fed + take] {
+                let value = match &mut self.anti_alias {
+                    Some(filter) => filter.process(sample),
+                    None => sample,
+                };
+                self.pending.push(value);
+            }
+            fed += take;
+            while written < dst.len() && self.pos + 1.0 < self.pending.len() as f64 {
+                let i = self.pos.floor() as usize;
+                let frac = (self.pos - i as f64) as f32;
+                let a = self.pending[i];
+                let b = self.pending[i + 1];
+                dst[written] = a + (b - a) * frac;
+                written += 1;
+                self.pos += self.step;
+            }
+            self.trim_consumed();
+            if take == 0 && written >= dst.len() {
+                self.dropped += (src.len() - fed) as u64;
+                break;
+            }
         }
-        self.trim_consumed();
         written
     }
 
@@ -282,6 +312,23 @@ mod tests {
         assert_eq!(r.pending_len(), 0);
         r.set_rates(44100, 48000);
         assert!((r.step() - 44100.0 / 48000.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn pending_capacity_never_grows_under_pressure() {
+        let mut r = LinearResampler::new(192_000, 8_000);
+        let capacity = r.pending_capacity();
+        assert!(capacity >= MAX_PENDING);
+        let mut dst = [0.0f32; 64];
+        for _ in 0..200 {
+            let src = [0.5f32; 256];
+            let _ = r.process(&src, &mut dst);
+            assert!(r.pending_len() <= MAX_PENDING);
+            assert_eq!(r.pending_capacity(), capacity);
+        }
+        assert_eq!(r.dropped(), 0, "a draining stream should not drop samples");
+        let _ = r.process(&[0.5f32; MAX_PENDING * 2], &mut []);
+        assert!(r.dropped() > 0, "a full buffer with no output counts drops");
     }
 
     fn rms(samples: &[f32]) -> f32 {
