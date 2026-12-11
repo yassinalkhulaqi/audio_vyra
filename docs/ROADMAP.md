@@ -36,7 +36,8 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Benchmarks** — dependency-free DSP microbenchmark; CI compiles benches.
   *(partial #16; `criterion` still open)*
 - **Fuzz tests** — deterministic fuzz over arbitrary parameter bit patterns,
-  concurrent writers, golden checksums. *(partial #17; JSON-into-state still open)*
+  concurrent writers, golden checksums. *(was #17; JSON-into-state fuzzing also
+  shipped)*
 - **Snapshot tests** — golden output buffers per effect. *(was #18)*
 - **Localisation** — UI strings extracted; English + French. *(partial #20)*
 - **Accessibility** — accessible markup, focus order, reduced-motion,
@@ -45,18 +46,13 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 ## In flight (focused branches; not yet on `main`)
 
-- `fix/tauri-nsis-install-mode` — fix pre-existing `main` desktop build
-  (`NSIS installMode perUser` → `currentUser`).
-- `docs/best-readme` — best-practice README rewrite.
-- `docs/reconcile-roadmap` — this file.
-- `docs/license` — MIT `LICENSE` + `Cargo.toml` `license` fields.
+- `docs/best-readme` / `docs/license` / `test/integration-merge` — README
+  rewrite, MIT license and the integration branch that combines them.
 - `fix/config-migration` — versioned config envelope + legacy migration. *(was #4)*
 - `feature/preset-collision-policy` — no silent overwrite; explicit
   `overwrite`. *(was #5)*
 - `feature/lookahead-limiter` — optional true brick-wall look-ahead on the
   final `limiter` stage (name/12-stage order unchanged). *(was #9)*
-- `test/fuzz-json-state` — fuzz random JSON into `apply_preset` /
-  `apply_state`. *(completes #17)*
 - `feature/ci-full-matrix` — full workspace gate on 3 OSes. *(was #1)*
 - `feature/real-midi-input` — real `midir` device input + Tauri event bridge.
   *(completes #10)*
@@ -97,7 +93,9 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 ## Quality
 
-14. **Deeper JSON fuzzing** — see in-flight `test/fuzz-json-state`.
+14. **Real-time allocation removal** — preallocate callback scratch buffers
+    and replace growing `Vec`s in the resampler and recorder so no callback
+    allocates (see `docs/PERFORMANCE.md`).
 15. **Property-based testing** via `proptest` for state round-trips.
 16. **Windows/macOS/Linux real-device smoke tests** (manual checklist in
     `docs/TESTING.md`; optional self-hosted runners).
