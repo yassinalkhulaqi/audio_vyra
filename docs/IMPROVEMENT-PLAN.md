@@ -6,8 +6,10 @@ UI-controls, presets-v3 and config-security workstreams. This plan is retained
 for historical context; the current system is described in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) and the decision records in `decisions/`.
 
-Remaining optional work from the original plan: MIDI integration, per-parameter
-automation, A/B compare, latency compensation and installer packaging.
+Most of the original plan has since shipped (MIDI routing, per-parameter
+automation, A/B compare, the runtime effect registry and the desktop UI split).
+Installer packaging and end-to-end recording latency compensation remain, and
+current priorities live in [`ROADMAP.md`](ROADMAP.md).
 
 Guiding principles:
 - Keep the DSP core dependency-free and real-time safe.
