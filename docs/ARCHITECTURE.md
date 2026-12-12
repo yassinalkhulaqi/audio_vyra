@@ -91,6 +91,11 @@ provides clamps for dB, ratio, milliseconds, frequency, unit values and modes.
 `ProcessingPipeline::process` replaces non-finite samples with silence before
 running the chain.
 
+`aurivo_audio_engine::params` is the schema for every user-facing parameter
+(id, label, unit, range, default, curve). `AppState::sanitized` clamps incoming
+JSON through it before values reach DSP math, and the desktop exposes it with
+the `parameter_schema` command so the UI can build controls from one source.
+
 ## 5. State and persistence
 
 `AppState` is the single serialisable snapshot of user-controlled state. It
