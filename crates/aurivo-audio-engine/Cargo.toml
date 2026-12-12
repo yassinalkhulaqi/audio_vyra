@@ -1,15 +1,18 @@
 ﻿[package]
 name = "aurivo-audio-engine"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-aurivo-core = { path = "../aurivo-core" }
-aurivo-dsp = { path = "../aurivo-dsp" }
-cpal = "0.18"
-ringbuf = "0.4"
-serde = { version = "1", features = ["derive"] }
-thiserror = "2"
+aurivo-core.workspace = true
+aurivo-dsp.workspace = true
+cpal.workspace = true
+ringbuf.workspace = true
+serde.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
-serde_json = "1"
+serde_json.workspace = true
+
+[lints]
+workspace = true
