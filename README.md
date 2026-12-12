@@ -128,7 +128,7 @@ vyra/
 - **Mono DSP** — interleaved input is downmixed explicitly, processed once, stored mono in the ring buffer, then expanded to the output channel count. Resampling happens on the mono stream before expansion.
 - **Sample rates** — the audio path reports both device rates and resamples when they differ. Effects that depend on time receive a rate at construction; device-rate reconciliation is detailed in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **Persistence** — config and preset writes are atomic (temp file + rename). All user-supplied file paths are validated to stay inside the app config directory.
-- **Errors** — engine methods return `aurivo_core::Result`; Tauri commands map errors to strings and the UI shows them as toasts.
+- **Errors** — engine methods return `aurivo_core::Result`; Tauri commands return a structured `CommandError` (`{ kind, detail }`) and the UI shows it as a toast.
 
 Decisions are recorded in [`docs/decisions/`](docs/decisions/): pure DSP, a single mono ring buffer, non-blocking parameters and no frontend bundler.
 

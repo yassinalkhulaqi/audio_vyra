@@ -1,16 +1,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod error;
 mod paths;
 mod presets;
 
 use aurivo_audio_engine::{AppState, AudioEngine, EqBandInfo};
 use aurivo_core::LevelMeter;
 use config::Config;
+use error::CommandError;
 use presets::Preset;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, State};
 
 fn app_root(app: &AppHandle) -> PathBuf {
@@ -23,8 +25,15 @@ fn config_path(app: &AppHandle) -> PathBuf {
     app_root(app).join("config.json")
 }
 
-fn user_path(app: &AppHandle, input: &str) -> Result<PathBuf, String> {
-    paths::resolve_under(&app_root(app), input).map_err(|e| e.to_string())
+fn user_path(app: &AppHandle, input: &str) -> Result<PathBuf, paths::PathError> {
+    paths::resolve_under(&app_root(app), input)
+}
+
+/// Lock the engine mutex, recovering from poisoning instead of panicking.
+fn lock_engine<'a>(state: &'a State<'_, Mutex<AudioEngine>>) -> MutexGuard<'a, AudioEngine> {
+    state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[tauri::command]
@@ -137,39 +146,36 @@ fn preset_to_state(p: &Preset) -> AppState {
 
 #[tauri::command]
 fn list_input_devices(state: State<'_, Mutex<AudioEngine>>) -> Vec<String> {
-    state.lock().unwrap().list_input_devices()
+    lock_engine(&state).list_input_devices()
 }
 #[tauri::command]
 fn list_output_devices(state: State<'_, Mutex<AudioEngine>>) -> Vec<String> {
-    state.lock().unwrap().list_output_devices()
+    lock_engine(&state).list_output_devices()
 }
 #[tauri::command]
 fn start_engine(
     state: State<'_, Mutex<AudioEngine>>,
     input: Option<String>,
     output: Option<String>,
-) -> Result<(), String> {
-    state
-        .lock()
-        .unwrap()
-        .start(input, output)
-        .map_err(|e| e.to_string())
+) -> Result<(), CommandError> {
+    lock_engine(&state).start(input, output)?;
+    Ok(())
 }
 #[tauri::command]
 fn stop_engine(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().stop()
+    lock_engine(&state).stop()
 }
 #[tauri::command]
 fn engine_status(state: State<'_, Mutex<AudioEngine>>) -> bool {
-    state.lock().unwrap().is_running()
+    lock_engine(&state).is_running()
 }
 #[tauri::command]
 fn levels(state: State<'_, Mutex<AudioEngine>>) -> LevelMeter {
-    state.lock().unwrap().levels()
+    lock_engine(&state).levels()
 }
 #[tauri::command]
 fn set_input_gain(state: State<'_, Mutex<AudioEngine>>, db: f32) {
-    state.lock().unwrap().set_input_gain_db(db)
+    lock_engine(&state).set_input_gain_db(db)
 }
 #[tauri::command]
 fn set_delay(
@@ -179,22 +185,19 @@ fn set_delay(
     mix: f32,
     damp: f32,
 ) {
-    state
-        .lock()
-        .unwrap()
-        .set_delay(time_ms, feedback, mix, damp)
+    lock_engine(&state).set_delay(time_ms, feedback, mix, damp)
 }
 #[tauri::command]
 fn get_delay(state: State<'_, Mutex<AudioEngine>>) -> (f32, f32, f32, f32) {
-    state.lock().unwrap().delay_params()
+    lock_engine(&state).delay_params()
 }
 #[tauri::command]
 fn set_reverb(state: State<'_, Mutex<AudioEngine>>, room_size: f32, damp: f32, wet: f32, dry: f32) {
-    state.lock().unwrap().set_reverb(room_size, damp, wet, dry)
+    lock_engine(&state).set_reverb(room_size, damp, wet, dry)
 }
 #[tauri::command]
 fn get_reverb(state: State<'_, Mutex<AudioEngine>>) -> (f32, f32, f32, f32) {
-    state.lock().unwrap().reverb_params()
+    lock_engine(&state).reverb_params()
 }
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
@@ -207,14 +210,11 @@ fn set_distortion(
     downsample: f32,
     bit_depth: f32,
 ) {
-    state
-        .lock()
-        .unwrap()
-        .set_distortion(mode, drive_db, tone, mix, downsample, bit_depth)
+    lock_engine(&state).set_distortion(mode, drive_db, tone, mix, downsample, bit_depth)
 }
 #[tauri::command]
 fn get_distortion(state: State<'_, Mutex<AudioEngine>>) -> (i32, f32, f32, f32, f32, f32) {
-    state.lock().unwrap().distortion_params()
+    lock_engine(&state).distortion_params()
 }
 #[tauri::command]
 fn set_modulation(
@@ -225,18 +225,15 @@ fn set_modulation(
     feedback: f32,
     mix: f32,
 ) {
-    state
-        .lock()
-        .unwrap()
-        .set_modulation(mode, rate_hz, depth, feedback, mix)
+    lock_engine(&state).set_modulation(mode, rate_hz, depth, feedback, mix)
 }
 #[tauri::command]
 fn get_modulation(state: State<'_, Mutex<AudioEngine>>) -> (i32, f32, f32, f32, f32) {
-    state.lock().unwrap().modulation_params()
+    lock_engine(&state).modulation_params()
 }
 #[tauri::command]
 fn get_eq_bands(state: State<'_, Mutex<AudioEngine>>) -> Vec<EqBandInfo> {
-    state.lock().unwrap().eq_bands()
+    lock_engine(&state).eq_bands()
 }
 #[tauri::command]
 fn set_eq_band(
@@ -248,10 +245,7 @@ fn set_eq_band(
     gain_db: f32,
     enabled: bool,
 ) {
-    state
-        .lock()
-        .unwrap()
-        .set_eq_band(index, kind, frequency, q, gain_db, enabled)
+    lock_engine(&state).set_eq_band(index, kind, frequency, q, gain_db, enabled)
 }
 #[tauri::command]
 fn add_eq_band(
@@ -261,136 +255,134 @@ fn add_eq_band(
     q: f32,
     gain_db: f32,
 ) {
-    state
-        .lock()
-        .unwrap()
-        .add_eq_band(kind, frequency, q, gain_db)
+    lock_engine(&state).add_eq_band(kind, frequency, q, gain_db)
 }
 #[tauri::command]
 fn remove_eq_band(state: State<'_, Mutex<AudioEngine>>, index: usize) {
-    state.lock().unwrap().remove_eq_band(index)
+    lock_engine(&state).remove_eq_band(index)
 }
 #[tauri::command]
 fn set_pitch(state: State<'_, Mutex<AudioEngine>>, semitones: f32) {
-    state.lock().unwrap().set_pitch_semitones(semitones)
+    lock_engine(&state).set_pitch_semitones(semitones)
 }
 #[tauri::command]
 fn get_pitch(state: State<'_, Mutex<AudioEngine>>) -> f32 {
-    state.lock().unwrap().pitch_semitones()
+    lock_engine(&state).pitch_semitones()
 }
 #[tauri::command]
 fn spectrum(state: State<'_, Mutex<AudioEngine>>) -> Vec<f32> {
-    state.lock().unwrap().spectrum()
+    lock_engine(&state).spectrum()
 }
 #[tauri::command]
 fn set_output_gain(state: State<'_, Mutex<AudioEngine>>, db: f32) {
-    state.lock().unwrap().set_output_gain_db(db)
+    lock_engine(&state).set_output_gain_db(db)
 }
 #[tauri::command]
 fn get_output_gain(state: State<'_, Mutex<AudioEngine>>) -> f32 {
-    state.lock().unwrap().output_gain_db()
+    lock_engine(&state).output_gain_db()
 }
 #[tauri::command]
 fn set_output_muted(state: State<'_, Mutex<AudioEngine>>, muted: bool) {
-    state.lock().unwrap().set_output_muted(muted)
+    lock_engine(&state).set_output_muted(muted)
 }
 #[tauri::command]
 fn is_output_muted(state: State<'_, Mutex<AudioEngine>>) -> bool {
-    state.lock().unwrap().is_output_muted()
+    lock_engine(&state).is_output_muted()
 }
 #[tauri::command]
 fn start_recording(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().start_recording()
+    lock_engine(&state).start_recording()
 }
 #[tauri::command]
 fn stop_recording(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().stop_recording()
+    lock_engine(&state).stop_recording()
 }
 #[tauri::command]
 fn is_recording(state: State<'_, Mutex<AudioEngine>>) -> bool {
-    state.lock().unwrap().is_recording()
+    lock_engine(&state).is_recording()
 }
 #[tauri::command]
 fn recorded_samples(state: State<'_, Mutex<AudioEngine>>) -> usize {
-    state.lock().unwrap().recorded_samples()
+    lock_engine(&state).recorded_samples()
 }
 #[tauri::command]
 fn save_recording(
     app: AppHandle,
     state: State<'_, Mutex<AudioEngine>>,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let path = user_path(&app, &path)?;
-    state
-        .lock()
-        .unwrap()
-        .save_recording(&path.to_string_lossy())
-        .map_err(|e| e.to_string())
+    lock_engine(&state).save_recording(&path.to_string_lossy())?;
+    Ok(())
 }
 #[tauri::command]
 fn play_wav(
     app: AppHandle,
     state: State<'_, Mutex<AudioEngine>>,
     path: String,
-) -> Result<(), String> {
+) -> Result<(), CommandError> {
     let path = user_path(&app, &path)?;
-    state
-        .lock()
-        .unwrap()
-        .play_wav(&path.to_string_lossy())
-        .map_err(|e| e.to_string())
+    lock_engine(&state).play_wav(&path.to_string_lossy())?;
+    Ok(())
 }
 #[tauri::command]
 fn stop_playback(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().stop_playback()
+    lock_engine(&state).stop_playback()
 }
 #[tauri::command]
-fn list_presets(dir: String) -> Result<Vec<String>, String> {
-    presets::list(&dir).map_err(|e| e.to_string())
+fn list_presets(dir: String) -> Result<Vec<String>, CommandError> {
+    Ok(presets::list(&dir)?)
 }
 #[tauri::command]
-fn save_preset(dir: String, preset: Preset) -> Result<(), String> {
-    presets::save(&dir, &preset).map_err(|e| e.to_string())
+fn save_preset(dir: String, preset: Preset) -> Result<(), CommandError> {
+    presets::save(&dir, &preset)?;
+    Ok(())
 }
 #[tauri::command]
-fn install_factory_presets(dir: String) -> Result<Vec<String>, String> {
-    presets::install_factory(&dir).map_err(|e| e.to_string())
+fn install_factory_presets(dir: String) -> Result<Vec<String>, CommandError> {
+    Ok(presets::install_factory(&dir)?)
 }
 #[tauri::command]
-fn export_presets(dir: String) -> Result<presets::PresetBundle, String> {
-    presets::export_bundle(&dir).map_err(|e| e.to_string())
+fn export_presets(dir: String) -> Result<presets::PresetBundle, CommandError> {
+    Ok(presets::export_bundle(&dir)?)
 }
 #[tauri::command]
 fn import_presets(
     dir: String,
     bundle: presets::PresetBundle,
     overwrite: bool,
-) -> Result<usize, String> {
-    presets::import_bundle(&dir, &bundle, overwrite).map_err(|e| e.to_string())
+) -> Result<usize, CommandError> {
+    Ok(presets::import_bundle(&dir, &bundle, overwrite)?)
 }
 #[tauri::command]
-fn export_presets_to_file(dir: String, path: String) -> Result<(), String> {
-    let bundle = presets::export_bundle(&dir).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+fn export_presets_to_file(dir: String, path: String) -> Result<(), CommandError> {
+    let bundle = presets::export_bundle(&dir)?;
+    let text = serde_json::to_string_pretty(&bundle)?;
+    fs::write(path, text)?;
+    Ok(())
 }
 #[tauri::command]
-fn import_presets_from_file(dir: String, path: String, overwrite: bool) -> Result<usize, String> {
-    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let bundle: presets::PresetBundle = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    presets::import_bundle(&dir, &bundle, overwrite).map_err(|e| e.to_string())
+fn import_presets_from_file(
+    dir: String,
+    path: String,
+    overwrite: bool,
+) -> Result<usize, CommandError> {
+    let text = fs::read_to_string(path)?;
+    let bundle: presets::PresetBundle = serde_json::from_str(&text)?;
+    Ok(presets::import_bundle(&dir, &bundle, overwrite)?)
 }
 #[tauri::command]
-fn load_preset(dir: String, name: String) -> Result<Preset, String> {
-    presets::load(&dir, &name).map_err(|e| e.to_string())
+fn load_preset(dir: String, name: String) -> Result<Preset, CommandError> {
+    Ok(presets::load(&dir, &name)?)
 }
 #[tauri::command]
-fn delete_preset(dir: String, name: String) -> Result<(), String> {
-    presets::delete(&dir, &name).map_err(|e| e.to_string())
+fn delete_preset(dir: String, name: String) -> Result<(), CommandError> {
+    presets::delete(&dir, &name)?;
+    Ok(())
 }
 #[tauri::command]
 fn apply_preset(state: State<'_, Mutex<AudioEngine>>, preset: Preset) {
-    let engine = state.lock().unwrap();
+    let engine = lock_engine(&state);
     let mut snapshot = preset_to_state(&preset);
     if snapshot.eq_bands.is_empty() {
         snapshot.eq_bands = engine.eq_bands();
@@ -399,69 +391,70 @@ fn apply_preset(state: State<'_, Mutex<AudioEngine>>, preset: Preset) {
 }
 #[tauri::command]
 fn list_effects(state: State<'_, Mutex<AudioEngine>>) -> Vec<String> {
-    state.lock().unwrap().effect_names()
+    lock_engine(&state).effect_names()
 }
 #[tauri::command]
 fn set_effect_enabled(state: State<'_, Mutex<AudioEngine>>, name: String, enabled: bool) -> bool {
-    state.lock().unwrap().set_effect_enabled(&name, enabled)
+    lock_engine(&state).set_effect_enabled(&name, enabled)
 }
 #[tauri::command]
 fn effect_enabled(state: State<'_, Mutex<AudioEngine>>, name: String) -> bool {
-    state.lock().unwrap().effect_enabled(&name)
+    lock_engine(&state).effect_enabled(&name)
 }
 #[tauri::command]
 fn remove_effect(state: State<'_, Mutex<AudioEngine>>, name: String) -> bool {
-    state.lock().unwrap().remove_effect(&name)
+    lock_engine(&state).remove_effect(&name)
 }
 #[tauri::command]
 fn move_effect(state: State<'_, Mutex<AudioEngine>>, name: String, delta: i32) -> bool {
-    state.lock().unwrap().move_effect(&name, delta)
+    lock_engine(&state).move_effect(&name, delta)
 }
 #[tauri::command]
 fn get_state(state: State<'_, Mutex<AudioEngine>>) -> AppState {
-    state.lock().unwrap().state()
+    lock_engine(&state).state()
 }
 #[tauri::command]
 fn set_state(state: State<'_, Mutex<AudioEngine>>, new_state: AppState) {
-    state.lock().unwrap().apply_state(&new_state);
+    lock_engine(&state).apply_state(&new_state);
 }
 #[tauri::command]
-fn load_config(app: AppHandle) -> Result<Config, String> {
-    config::load(config_path(&app)).map_err(|e| e.to_string())
+fn load_config(app: AppHandle) -> Result<Config, CommandError> {
+    Ok(config::load(config_path(&app))?)
 }
 #[tauri::command]
-fn save_config(app: AppHandle, cfg: Config) -> Result<(), String> {
-    config::save(config_path(&app), &cfg).map_err(|e| e.to_string())
+fn save_config(app: AppHandle, cfg: Config) -> Result<(), CommandError> {
+    config::save(config_path(&app), &cfg)?;
+    Ok(())
 }
 #[tauri::command]
 fn stream_info(state: State<'_, Mutex<AudioEngine>>) -> (u32, u32, u16) {
-    state.lock().unwrap().stream_info()
+    lock_engine(&state).stream_info()
 }
 #[tauri::command]
 fn audio_stats(state: State<'_, Mutex<AudioEngine>>) -> (u64, u64) {
-    state.lock().unwrap().audio_stats()
+    lock_engine(&state).audio_stats()
 }
 #[tauri::command]
 fn reset_audio_stats(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().reset_audio_stats()
+    lock_engine(&state).reset_audio_stats()
 }
 #[tauri::command]
 fn reset_clip(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().reset_clip()
+    lock_engine(&state).reset_clip()
 }
 #[tauri::command]
 fn rt_stats(state: State<'_, Mutex<AudioEngine>>) -> [u64; 4] {
-    state.lock().unwrap().rt_stats().as_array()
+    lock_engine(&state).rt_stats().as_array()
 }
 #[tauri::command]
 fn reset_rt_stats(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().reset_rt_stats()
+    lock_engine(&state).reset_rt_stats()
 }
 #[tauri::command]
 fn control_bindings(
     state: State<'_, Mutex<AudioEngine>>,
 ) -> Vec<aurivo_audio_engine::control::ControlBinding> {
-    state.lock().unwrap().control_bindings()
+    lock_engine(&state).control_bindings()
 }
 #[tauri::command]
 fn bind_control(
@@ -472,18 +465,15 @@ fn bind_control(
     min: f32,
     max: f32,
 ) -> bool {
-    state
-        .lock()
-        .unwrap()
-        .bind_control(channel, controller, &target, min, max)
+    lock_engine(&state).bind_control(channel, controller, &target, min, max)
 }
 #[tauri::command]
 fn unbind_control(state: State<'_, Mutex<AudioEngine>>, channel: u8, controller: u8) -> bool {
-    state.lock().unwrap().unbind_control(channel, controller)
+    lock_engine(&state).unbind_control(channel, controller)
 }
 #[tauri::command]
 fn clear_controls(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().clear_controls()
+    lock_engine(&state).clear_controls()
 }
 #[tauri::command]
 fn send_control(
@@ -492,14 +482,11 @@ fn send_control(
     controller: u8,
     value: f32,
 ) -> usize {
-    state
-        .lock()
-        .unwrap()
-        .send_control(channel, controller, value)
+    lock_engine(&state).send_control(channel, controller, value)
 }
 #[tauri::command]
 fn automation_routes(state: State<'_, Mutex<AudioEngine>>) -> Vec<(String, i32, f32, f32, bool)> {
-    state.lock().unwrap().automation_routes()
+    lock_engine(&state).automation_routes()
 }
 #[tauri::command]
 fn add_automation(
@@ -509,30 +496,27 @@ fn add_automation(
     rate: f32,
     depth: f32,
 ) -> bool {
-    state
-        .lock()
-        .unwrap()
-        .add_automation(&target, shape, rate, depth)
+    lock_engine(&state).add_automation(&target, shape, rate, depth)
 }
 #[tauri::command]
 fn remove_automation(state: State<'_, Mutex<AudioEngine>>, target: String) -> bool {
-    state.lock().unwrap().remove_automation(&target)
+    lock_engine(&state).remove_automation(&target)
 }
 #[tauri::command]
 fn clear_automation(state: State<'_, Mutex<AudioEngine>>) {
-    state.lock().unwrap().clear_automation()
+    lock_engine(&state).clear_automation()
 }
 #[tauri::command]
 fn tick_automation(state: State<'_, Mutex<AudioEngine>>, seconds: f32) {
-    state.lock().unwrap().tick_automation(seconds)
+    lock_engine(&state).tick_automation(seconds)
 }
 #[tauri::command]
 fn buffered_ms(state: State<'_, Mutex<AudioEngine>>) -> u32 {
-    state.lock().unwrap().buffered_ms()
+    lock_engine(&state).buffered_ms()
 }
 #[tauri::command]
 fn reorder_effects(state: State<'_, Mutex<AudioEngine>>, names: Vec<String>) -> bool {
-    state.lock().unwrap().reorder_effects(&names)
+    lock_engine(&state).reorder_effects(&names)
 }
 #[tauri::command]
 fn set_vocal(
@@ -543,14 +527,11 @@ fn set_vocal(
     depth: f32,
     mix: f32,
 ) {
-    state
-        .lock()
-        .unwrap()
-        .set_vocal(mode, carrier_hz, vowel, depth, mix)
+    lock_engine(&state).set_vocal(mode, carrier_hz, vowel, depth, mix)
 }
 #[tauri::command]
 fn get_vocal(state: State<'_, Mutex<AudioEngine>>) -> (i32, f32, f32, f32, f32) {
-    state.lock().unwrap().vocal_params()
+    lock_engine(&state).vocal_params()
 }
 
 fn main() {
@@ -559,7 +540,9 @@ fn main() {
         .setup(|app| {
             let cfg = config::load(config_path(app.handle())).unwrap_or_default();
             let engine = app.state::<Mutex<AudioEngine>>();
-            let engine = engine.lock().unwrap();
+            let engine = engine
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some(s) = cfg.state {
                 engine.apply_state(&s);
             } else if let Some(db) = cfg.params.get("gain_db") {
