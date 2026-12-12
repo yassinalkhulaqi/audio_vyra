@@ -1,5 +1,9 @@
 use super::*;
 
+/// Frames of scratch space preallocated for one audio callback. Blocks larger
+/// than this are processed in chunks so a callback never resizes a buffer.
+const CALLBACK_SCRATCH_FRAMES: usize = 8192;
+
 impl AudioEngine {
     pub fn list_input_devices(&self) -> Vec<String> {
         self.host
@@ -86,35 +90,41 @@ impl AudioEngine {
         let recorder = self.recorder.clone();
         let rt_stats = self.rt_stats.clone();
         let buffered_samples = self.buffered_samples.clone();
-        let mut mono_scratch = vec![0.0f32; 256];
+        let mut mono_scratch = vec![0.0f32; CALLBACK_SCRATCH_FRAMES];
         let in_stream = input_dev
             .build_input_stream(
                 in_cfg.into(),
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    if mono_scratch.len() < data.len() / ch.max(1) as usize + 1 {
-                        mono_scratch.resize(data.len() / ch.max(1) as usize + 1, 0.0);
-                    }
-                    let n = downmix_into(data, ch, &mut mono_scratch);
-                    let buf = &mut mono_scratch[..n];
-                    if let Ok(mut c) = chain.try_lock() {
-                        c.process(buf);
-                    } else {
-                        rt_stats.bump_chain();
-                    }
-                    meter.process(buf);
-                    if let Ok(mut a) = analyzer.try_lock() {
-                        a.push(buf);
-                    } else {
-                        rt_stats.bump_analyzer();
-                    }
-                    match recorder.try_lock() {
-                        Ok(mut rec) => rec.push(buf),
-                        Err(_) => rt_stats.bump_recorder(),
-                    }
-                    let pushed = prod.push_slice(buf);
-                    buffered_samples.fetch_add(pushed as u32, Ordering::Relaxed);
-                    if pushed < buf.len() {
-                        overruns.fetch_add((buf.len() - pushed) as u64, Ordering::Relaxed);
+                    let channels = ch.max(1) as usize;
+                    let frames = data.len() / channels;
+                    let mut offset = 0;
+                    while offset < frames {
+                        let n = (frames - offset).min(mono_scratch.len());
+                        let start = offset * channels;
+                        let end = start + n * channels;
+                        let written = downmix_into(&data[start..end], ch, &mut mono_scratch[..n]);
+                        let buf = &mut mono_scratch[..written];
+                        if let Ok(mut c) = chain.try_lock() {
+                            c.process(buf);
+                        } else {
+                            rt_stats.bump_chain();
+                        }
+                        meter.process(buf);
+                        if let Ok(mut a) = analyzer.try_lock() {
+                            a.push(buf);
+                        } else {
+                            rt_stats.bump_analyzer();
+                        }
+                        match recorder.try_lock() {
+                            Ok(mut rec) => rec.push(buf),
+                            Err(_) => rt_stats.bump_recorder(),
+                        }
+                        let pushed = prod.push_slice(buf);
+                        buffered_samples.fetch_add(pushed as u32, Ordering::Relaxed);
+                        if pushed < buf.len() {
+                            overruns.fetch_add((buf.len() - pushed) as u64, Ordering::Relaxed);
+                        }
+                        offset += n;
                     }
                 },
                 |err| eprintln!("input stream error: {err}"),
@@ -129,64 +139,66 @@ impl AudioEngine {
         let latency = self.latency.clone();
         let stereo_widener = self.stereo_widener.clone();
         let buffered_samples = self.buffered_samples.clone();
-        let mut mono_in = vec![0.0f32; 512];
-        let mut resampled = vec![0.0f32; 1024];
+        let mut mono_in = vec![0.0f32; CALLBACK_SCRATCH_FRAMES];
+        let mut resampled = vec![0.0f32; CALLBACK_SCRATCH_FRAMES * 2 + 8];
         let out_stream = output_dev
             .build_output_stream(
                 out_cfg.into(),
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                    let frames = data.len().div_ceil(out_ch.max(1) as usize);
-                    if mono_in.len() < frames {
-                        mono_in.resize(frames, 0.0);
-                    }
-                    if resampled.len() < frames + 8 {
-                        resampled.resize(frames + 8, 0.0);
-                    }
-                    let got = cons.pop_slice(&mut mono_in[..frames]);
-                    let _ =
-                        buffered_samples.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
-                            Some(v.saturating_sub(got as u32))
-                        });
-                    latency.report(buffered_samples.load(Ordering::Relaxed) as usize, out_sr);
-                    let written = match resampler.try_lock() {
-                        Ok(mut r) => prepare_output_frames(
-                            &mono_in[..got],
-                            &mut r,
-                            &mut [],
-                            &mut resampled,
-                            data,
-                            resample,
-                            out_ch,
-                        ),
-                        Err(_) => {
-                            rt_stats.bump_resampler();
-                            0
-                        }
-                    };
-                    if out_ch == 2 {
-                        if let Ok(mut widener) = stereo_widener.try_lock() {
-                            if widener.width() > 0.0 {
-                                for frame in data.as_chunks_mut::<2>().0 {
-                                    let mono = 0.5 * (frame[0] + frame[1]);
-                                    widener.process_frame(mono, frame);
-                                }
+                    let channels = out_ch.max(1) as usize;
+                    let frames = data.len() / channels;
+                    let mut offset = 0;
+                    while offset < frames {
+                        let n = (frames - offset).min(mono_in.len());
+                        let got = cons.pop_slice(&mut mono_in[..n]);
+                        let _ = buffered_samples.try_update(
+                            Ordering::Relaxed,
+                            Ordering::Relaxed,
+                            |v| Some(v.saturating_sub(got as u32)),
+                        );
+                        latency.report(buffered_samples.load(Ordering::Relaxed) as usize, out_sr);
+                        let chunk = &mut data[offset * channels..(offset + n) * channels];
+                        let written = match resampler.try_lock() {
+                            Ok(mut r) => prepare_output_frames(
+                                &mono_in[..got],
+                                &mut r,
+                                &mut [],
+                                &mut resampled,
+                                chunk,
+                                resample,
+                                out_ch,
+                            ),
+                            Err(_) => {
+                                rt_stats.bump_resampler();
+                                0
                             }
-                        } else {
-                            rt_stats.bump_resampler();
+                        };
+                        if out_ch == 2 {
+                            if let Ok(mut widener) = stereo_widener.try_lock() {
+                                if widener.width() > 0.0 {
+                                    for frame in chunk.as_chunks_mut::<2>().0 {
+                                        let mono = 0.5 * (frame[0] + frame[1]);
+                                        widener.process_frame(mono, frame);
+                                    }
+                                }
+                            } else {
+                                rt_stats.bump_resampler();
+                            }
                         }
-                    }
-                    if written < data.len() {
-                        underruns.fetch_add((data.len() - written) as u64, Ordering::Relaxed);
-                        data[written..].fill(0.0);
-                    }
-                    let muted = output_muted.load(Ordering::Relaxed);
-                    let gain = f32::from_bits(output_gain.load(Ordering::Relaxed));
-                    for s in data.iter_mut() {
-                        if muted {
-                            *s = 0.0;
-                        } else {
-                            *s *= gain;
+                        if written < chunk.len() {
+                            underruns.fetch_add((chunk.len() - written) as u64, Ordering::Relaxed);
+                            chunk[written..].fill(0.0);
                         }
+                        let muted = output_muted.load(Ordering::Relaxed);
+                        let gain = f32::from_bits(output_gain.load(Ordering::Relaxed));
+                        for s in chunk.iter_mut() {
+                            if muted {
+                                *s = 0.0;
+                            } else {
+                                *s *= gain;
+                            }
+                        }
+                        offset += n;
                     }
                 },
                 |err| eprintln!("output stream error: {err}"),
@@ -258,22 +270,16 @@ impl AudioEngine {
         let file_format = StreamFormat::new(decoded.sample_rate, decoded.channels);
         let device_format = StreamFormat::new(cfg.sample_rate(), cfg.channels());
         let samples = adapt_playback(&decoded.samples, file_format, device_format);
-        let state = Arc::new(Mutex::new((samples, 0usize)));
+        let ring = HeapRb::<f32>::new(samples.len().max(1));
+        let (mut producer, mut consumer) = ring.split();
+        let _ = producer.push_slice(&samples);
+        drop(producer);
         let stream = device
             .build_output_stream(
                 cfg.into(),
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                    if let Ok(mut guard) = state.lock() {
-                        let (samples, index) = &mut *guard;
-                        for d in data.iter_mut() {
-                            if *index < samples.len() {
-                                *d = samples[*index];
-                                *index += 1;
-                            } else {
-                                *d = 0.0;
-                            }
-                        }
-                    }
+                    let written = consumer.pop_slice(data);
+                    data[written..].fill(0.0);
                 },
                 |err| eprintln!("playback stream error: {err}"),
                 None,
