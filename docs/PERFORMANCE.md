@@ -16,8 +16,12 @@ The input callback performs, in order:
 6. ring buffer write.
 
 The output callback pops mono samples, optionally resamples, expands to the
-output channel count, and applies gain/mute. No callback allocates after stream
-start.
+output channel count, and applies gain/mute.
+
+Allocating in a callback is forbidden, but this is not yet fully enforced.
+Known gaps: callback scratch buffers can resize once when a block exceeds the
+initial allocation, the resampler's pending buffer is a growing `Vec`, and the
+recorder buffer grows while recording. `docs/ROADMAP.md` tracks their removal.
 
 ## What is expensive
 
