@@ -7,6 +7,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Fixed
 
+- Audio callbacks no longer resize scratch buffers, the resampler's pending
+  buffer is fixed-capacity, and WAV playback is lock-free.
+- Tauri commands return structured `CommandError` values and recover from
+  poisoned engine locks instead of panicking.
 - Desktop crate failed to build on `main`: Tauri 2 NSIS `installMode`
   `perUser` is not a valid variant; use `currentUser`.
 
@@ -34,6 +38,11 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Parameter descriptor registry (`aurivo_audio_engine::params`) that
+  sanitises untrusted state and is exposed through `parameter_schema`.
+- Workspace-shared metadata, lints (`unsafe_code` forbidden) and a thin-LTO
+  release profile.
+- Markdown link checker (`scripts/check-links.mjs`).
 - Deterministic JSON-state fuzz tests: random JSON into `apply_state`
   (engine) and `apply_preset` pure core (migrate + validate +
   preset_to_state + apply_state); no panic; no non-finite output.
@@ -67,6 +76,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Changed
 
+- `AudioEngine` split into focused modules; the public facade is unchanged.
+- Documentation reconciled with the code (stale MIDI/automation non-goals,
+  test-layer claims, roadmap and improvement plan).
 - `docs/ROADMAP.md` reconciled with shipped work + in-flight branches;
   stale open items corrected.
 - Frontend split into `index.html`, `styles.css` and `app.js`.
