@@ -12,15 +12,19 @@ Every path supplied by the UI goes through `apps/desktop/src-tauri/src/paths.rs`
 - only normal path components are accepted,
 - resolved paths must remain under the app config directory.
 
-File names are further sanitised by `safe_file_name` before use. In addition,
+This covers recording/playback files, the preset directory and preset bundle
+files (`resolve_under`), and bundle file names, which are additionally
+sanitised by `safe_file_name` through `resolve_file_under`. In addition,
 `presets::safe_name` limits preset file names to ASCII alphanumerics, dash and
-underscore.
+underscore. Recording subdirectories are created with `ensure_dir` inside the
+app directory only.
 
 ## Atomic writes
 
-Config and preset writes use a temporary file in the same directory followed by
-`fs::rename`. A crash during a write leaves the previous file intact. Temporary
-files are removed if the rename fails.
+Config, preset and preset-bundle writes all go through
+`paths::atomic_write`: a temporary file in the same directory followed by
+`fs::rename`. A crash during a write leaves the previous file intact.
+Temporary files are removed if the rename fails.
 
 ## Input validation
 
@@ -29,6 +33,9 @@ files are removed if the rename fails.
 - `ProcessingPipeline::process` replaces non-finite samples with silence.
 - Effect modes are clamped to known ranges in the engine setters.
 - EQ band frequencies, Q and gains are checked by `presets::validate`.
+- `save_preset` rejects a structurally invalid preset and `import_bundle`
+  skips invalid entries, so a corrupt or hostile preset cannot enter the
+  preset library.
 
 ## WebView
 

@@ -64,6 +64,19 @@ pub fn resolve_under(root: &Path, input: &str) -> Result<PathBuf, PathError> {
     Ok(candidate)
 }
 
+/// Resolve `input` under `root` and sanitise its final component with
+/// [`safe_file_name`].
+pub fn resolve_file_under(root: &Path, input: &str) -> Result<PathBuf, PathError> {
+    let path = resolve_under(root, input)?;
+    let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(safe_file_name)
+        .unwrap_or_else(|| "untitled".into());
+    Ok(parent.join(name))
+}
+
 /// Sanitise a user-supplied file name: keep alphanumerics, dash, underscore and
 /// dot, collapse everything else, and never allow a leading dot.
 pub fn safe_file_name(name: &str) -> String {
@@ -165,6 +178,18 @@ mod tests {
             Err(PathError::ParentTraversal)
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn resolve_file_under_sanitises_the_file_name() {
+        let root = std::env::temp_dir().join(format!("aurivo-file-{}", std::process::id()));
+        let resolved = resolve_file_under(&root, "exports/My Bundle!.json").unwrap();
+        assert_eq!(resolved, root.join("exports").join("My_Bundle_.json"));
+        assert_eq!(
+            resolve_file_under(&root, "../escape.json"),
+            Err(PathError::ParentTraversal)
+        );
+        assert!(resolve_file_under(&root, "/etc/passwd").is_err());
     }
 
     #[test]

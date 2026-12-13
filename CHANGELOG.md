@@ -5,11 +5,39 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ## [Unreleased]
 
+### Security
+
+- Preset directories and preset-bundle files from the UI are now resolved
+  through `paths.rs` under the app config directory like every other
+  user-supplied path; bundle file names pass through `safe_file_name`
+  (`resolve_file_under`). Previously these commands accepted arbitrary
+  absolute or `..` paths, contradicting `docs/SECURITY.md`.
+- `save_preset` rejects structurally invalid presets and `import_bundle`
+  skips them, using the previously test-only `presets::validate`.
+
 ### Fixed
 
+- Linux packaging: `bundle.category` was `AudioVideo`, which the Tauri 2
+  bundler rejects (`invalid category`); use `Music`. The `deb` bundle now
+  builds locally (`AURIVO_0.1.0_amd64.deb`, 2.8 MiB, installs
+  `/usr/bin/aurivo-desktop`).
+- `aurivo-dsp` snapshot tests were not portable: exact FNV hashes of
+  quantised samples flip when platform `sin`/`cos` differ in the last bit.
+  They now compare peak, RMS and per-block RMS with a 0.1% tolerance, so
+  `cargo test --workspace` passes on Linux again (it failed on `main`).
+- Saving a recording to a subdirectory failed because the parent directory
+  was never created; `save_recording` now creates it with `ensure_dir`.
+- Desktop crate failed the workspace clippy gate (dead code in `paths.rs`
+  and `presets.rs`, `derivable_impls`, `unnecessary_sort_by`,
+  `manual_is_multiple_of`). The helpers are now used in production paths.
+- CI never ran clippy on the desktop crate; both desktop jobs now run
+  `cargo clippy -p aurivo-desktop --all-targets -- -D warnings`.
 - Desktop crate failed to build on `main`: Tauri 2 NSIS `installMode`
   `perUser` is not a valid variant; use `currentUser`.
-
+- Session config is now a **versioned envelope** (`version`,
+  `CONFIG_FORMAT_VERSION = 1`); legacy flat configs (top-level `gain_db`
+  + device names) are migrated on load; `version` 0 upgraded; newer
+  versions rejected; non-finite `params` dropped; atomic write unchanged.
 - Tauri UI no longer fails at startup because the global API is enabled and
   initialization waits for `DOMContentLoaded`.
 - Command argument keys use the camelCase names Tauri expects.
@@ -38,6 +66,26 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   (engine) and `apply_preset` pure core (migrate + validate +
   preset_to_state + apply_state); no panic; no non-finite output.
   `serde_json` dev-dep on `aurivo-audio-engine`.
+- Optional true brick-wall **look-ahead** on the final `limiter` stage:
+  `PeakLimiter::set_lookahead_ms` (default `0` = original zero-latency
+  path bit-identical); preallocated delay; output never exceeds ceiling;
+  NaN/inf safe; `added_latency_ms`; reset + `rebuild_at_rate` preserve
+  lookahead + bypass; `AudioProcessor::set_lookahead_ms` (default
+  no-op) + `ProcessingPipeline`/`EffectChain` forwarding +
+  `AudioEngine::set_limiter_lookahead_ms`. Stage name + 12-stage order
+  unchanged. Added latency equals the look-ahead window.
+- Preset collision policy: `presets::save_with(dir, preset, overwrite)`
+  + `presets::exists` (sanitised-name match); no silent overwrite
+  (`io::ErrorKind::AlreadyExists`); atomic write preserved; `save_preset`
+  Tauri command accepts `overwrite: Option<bool>` (default false); UI
+  asks to confirm before overwriting.
+- Real MIDI device input: `aurivo-audio-engine::midi_input` (`midir`
+  0.11) `list_inputs`, `connect(port_index, on_bytes)` (on `midir`'s
+  thread, not the audio RT callback; errors not panics; no-MIDI-hardware
+  safe). Feeds existing `AudioEngine::handle_midi` + control routing +
+  MIDI learn + tap-tempo. Desktop `MidiState` + commands
+  `midi_list_inputs`, `midi_connect`, `midi_disconnect`, `handle_midi`,
+  `midi_learn`, `midi_cancel_learn`, `midi_tempo`.
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
@@ -69,6 +117,12 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 - `docs/ROADMAP.md` reconciled with shipped work + in-flight branches;
   stale open items corrected.
+- CI now runs the full gate on Windows, macOS and Linux: `fmt --check`;
+  `clippy --workspace --all-targets -D warnings`; `test --workspace`;
+  `build --workspace` + release libs; Tauri/ALSA system deps; DSP
+  fuzz/snapshot + JSON-state fuzz; bench compile; security audit;
+  desktop checked+tested on all three OSes. Pre-existing
+  `aurivo-desktop` clippy debt cleaned.
 - Frontend split into `index.html`, `styles.css` and `app.js`.
 - Effect chain contains twelve stages including the limiter.
 - Runtime effect registry with stable names, descriptors and builders for

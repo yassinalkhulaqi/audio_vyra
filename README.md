@@ -112,7 +112,7 @@ vyra/
 
 1. **Start** — pick input/output (or leave the lists empty for defaults), press **Start** or hit `Space`.
 2. **Gain** — drag *Gain dB* (−24…+24); applied live through a lock-free atomic.
-3. **Levels** — the bar tracks RMS; the peak readout and `CLIP` flag show headroom; `R` resets the clip flag.
+3. **Levels** — the bar tracks RMS; the peak readout and `CLIP` flag show headroom; *Reset clip* clears the flag.
 4. **Effects** — each section has live sliders; the sidebar toggles bypass and reorders the chain (buttons or drag and drop).
 5. **Output** — set *Out gain*, check *Mute* (or press `M`) to control monitoring; the limiter catches peaks.
 6. **Recorder** — press `R` or *Record*, save the processed mono signal as WAV, then play it back.
@@ -128,7 +128,7 @@ vyra/
 - **Mono DSP** — interleaved input is downmixed explicitly, processed once, stored mono in the ring buffer, then expanded to the output channel count. Resampling happens on the mono stream before expansion.
 - **Sample rates** — the audio path reports both device rates and resamples when they differ. Effects that depend on time receive a rate at construction; device-rate reconciliation is detailed in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **Persistence** — config and preset writes are atomic (temp file + rename). All user-supplied file paths are validated to stay inside the app config directory.
-- **Errors** — engine methods return `aurivo_core::Result`; Tauri commands map errors to strings and the UI shows them as toasts.
+- **Errors** — engine methods return `aurivo_core::Result`; Tauri commands return a structured `CommandError` (`{ kind, detail }`) and the UI shows it as a toast.
 
 Decisions are recorded in [`docs/decisions/`](docs/decisions/): pure DSP, a single mono ring buffer, non-blocking parameters and no frontend bundler.
 
@@ -195,7 +195,7 @@ Create a focused branch from `main`, keep the DSP crate pure, never allocate or 
 
 ## Roadmap
 
-High-value items include real MIDI input, per-parameter automation curves, audio-rate chain rebuilding, per-channel DSP, A/B compare, recording latency compensation, a runtime effect registry, accessibility/localisation and installer packaging. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full prioritised list.
+High-value items include real MIDI device input, per-parameter automation curves with phase persistence, audio-rate chain rebuilding, per-channel DSP, end-to-end recording latency compensation, a formal accessibility audit, localisation completeness and installer packaging. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full prioritised list.
 
 ---
 
