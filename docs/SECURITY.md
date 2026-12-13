@@ -45,6 +45,19 @@ stylesheet and script. The UI never evaluates remote content, and dynamic
 option lists are built with `document.createElement` and `textContent` rather
 than `innerHTML`.
 
+## Dependency auditing
+
+The workspace is checked with `cargo audit` against the RustSec advisory
+database in CI. Run it locally with:
+
+```bash
+cargo install cargo-audit --locked
+cargo audit
+```
+
+Known unfixable advisories (unmaintained or unsound transitive crates pulled in
+by the Tauri/GTK stack) are reviewed rather than ignored.
+
 ## Reporting a security issue
 
 Please report privately to the repository owner with reproduction steps. Do not

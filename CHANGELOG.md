@@ -7,6 +7,13 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Security
 
+- Dependency audit (`cargo audit`): `ringbuf` 0.4.8 -> 0.5.3
+  (RUSTSEC-2026-0293, double free/use-after-free on a panicking `Drop`),
+  `serde_json` 1.0.157 (RUSTSEC-2026-0649/0650/0659), `url` 2.5.9
+  (RUSTSEC-2026-0592) and `cookie` 0.18.4 (RUSTSEC-2026-0594). No
+  vulnerabilities remain; the remaining advisories are unmaintained or
+  unsound transitive crates from the Tauri/GTK stack with no fixed
+  upgrade available.
 - Preset directories and preset-bundle files from the UI are now resolved
   through `paths.rs` under the app config directory like every other
   user-supplied path; bundle file names pass through `safe_file_name`
