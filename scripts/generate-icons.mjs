@@ -33,16 +33,56 @@ function chunk(type, data) {
   return Buffer.concat([length, typeBytes, data, crc]);
 }
 
+// Signed distance from a point to a centred rounded box.
+function roundedBox(px, py, halfW, halfH, radius) {
+  const qx = Math.abs(px) - (halfW - radius);
+  const qy = Math.abs(py) - (halfH - radius);
+  const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+  return outside + Math.min(Math.max(qx, qy), 0) - radius;
+}
+
+// Signed distance from a point to a vertical capsule (rounded bar).
+function capsule(px, py, halfW, halfH) {
+  const segment = Math.max(halfH - halfW, 0);
+  return Math.hypot(px, Math.max(Math.abs(py) - segment, 0)) - halfW;
+}
+
+function mix(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+// Brand mark: a rounded dark tile with a symmetric five-bar voice waveform.
 function pixel(size, x, y) {
-  const cx = size / 2;
-  const cy = size / 2;
-  const dx = x - cx;
-  const dy = y - cy;
-  const radius = Math.hypot(dx, dy);
-  const ring = Math.abs(radius - size * 0.32) < size * 0.06;
-  const bar = Math.abs(dx) < size * 0.06 && dy > -size * 0.2 && dy < size * 0.2;
-  if (ring || bar) return [46, 160, 67, 255];
-  return [11, 15, 20, 255];
+  const u = (x + 0.5) / size - 0.5;
+  const v = (y + 0.5) / size - 0.5;
+  const aa = 1 / size;
+
+  const tile = roundedBox(u, v, 0.46, 0.46, 0.16);
+  const tileCoverage = Math.max(0, Math.min(1, 0.5 - tile / aa));
+  if (tileCoverage === 0) return [0, 0, 0, 0];
+
+  const top = [20, 27, 36];
+  const bottom = [8, 11, 16];
+  let rgb = mix(top, bottom, v + 0.5);
+
+  const bars = [
+    [-0.26, 0.09, [46, 160, 67]],
+    [-0.13, 0.19, [56, 192, 96]],
+    [0.0, 0.30, [198, 255, 214]],
+    [0.13, 0.19, [56, 192, 96]],
+    [0.26, 0.09, [46, 160, 67]],
+  ];
+  for (const [offset, halfHeight, color] of bars) {
+    const d = capsule(u - offset, v, 0.038, halfHeight);
+    const coverage = Math.max(0, Math.min(1, 0.5 - d / aa));
+    if (coverage > 0) rgb = mix(rgb, color, coverage);
+  }
+
+  return [rgb[0], rgb[1], rgb[2], Math.round(tileCoverage * 255)];
 }
 
 function makePng(size) {
@@ -73,6 +113,28 @@ function makePng(size) {
   ]);
 }
 
+// Windows icon container with PNG-compressed entries (Vista and later).
+function makeIco(sizes) {
+  const entries = sizes.map((size) => ({ size, png: makePng(size) }));
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+  const directory = Buffer.alloc(16 * entries.length);
+  let offset = header.length + directory.length;
+  entries.forEach((entry, index) => {
+    const at = index * 16;
+    directory[at] = entry.size >= 256 ? 0 : entry.size;
+    directory[at + 1] = entry.size >= 256 ? 0 : entry.size;
+    directory.writeUInt16LE(1, at + 4);
+    directory.writeUInt16LE(32, at + 6);
+    directory.writeUInt32LE(entry.png.length, at + 8);
+    directory.writeUInt32LE(offset, at + 12);
+    offset += entry.png.length;
+  });
+  return Buffer.concat([header, directory, ...entries.map((entry) => entry.png)]);
+}
+
 mkdirSync(outDir, { recursive: true });
 for (const [name, size] of [
   ['32x32.png', 32],
@@ -84,3 +146,6 @@ for (const [name, size] of [
   writeFileSync(path, makePng(size));
   console.log(`wrote ${path}`);
 }
+const icoPath = join(outDir, 'icon.ico');
+writeFileSync(icoPath, makeIco([16, 32, 48, 256]));
+console.log(`wrote ${icoPath}`);
