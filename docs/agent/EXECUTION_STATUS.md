@@ -12,16 +12,16 @@ this host (Ubuntu 24.04, Rust 1.100.1).
 | `cargo test --workspace` | **FAIL** | 2 `aurivo-dsp` snapshot tests failed; cargo then aborted before later suites |
 | `cargo build --workspace` | PASS | debug build on Linux |
 
-## Current state (branch `completion/01-audit-and-gates`)
+## Final state (`completion/final-integration`)
 
 | Gate | Result | Evidence |
 |------|--------|----------|
 | `cargo fmt --all -- --check` | PASS | clean |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | no warnings |
-| `cargo test --workspace` | PASS | 369 passed, 0 failed, 36 suites (after the two integrations) |
-| `cargo build --workspace --release` | PASS | Linux host |
+| `cargo test --workspace` | PASS | 383 passed, 0 failed, 36 suites |
+| `cargo build --workspace --release` | PASS | Linux host, LTO release profile |
 
-## Workstream status
+## Workstreams
 
 | Workstream | Status |
 |------------|--------|
@@ -33,16 +33,18 @@ this host (Ubuntu 24.04, Rust 1.100.1).
 | Atomic write de-duplication | DONE |
 | Preset validation wiring | DONE |
 | CI gate alignment | DONE (workflow updated; not executed - no CI access) |
+| Integration of 10 remote branches | DONE (see `PULL_REQUEST_AUDIT.md`) |
 | Docs + changelog | DONE |
-| Integration of `feature/lookahead-limiter` | DONE (merge + clippy fix, re-verified) |
-| Integration of `fix/config-migration` | DONE (merge + conflict resolution, re-verified) |
 
 ## Verified limitations
 
-- No physical microphone, speaker or MIDI device on this host: audio I/O was
-  not exercised end to end.
+- No physical microphone, speaker or MIDI device on this host: audio I/O and
+  MIDI were not exercised end to end.
 - No Windows or macOS host: only the Linux build is verified here.
 - `gh` is not installed: GitHub PR state is derived from local remote-tracking
   branches (`git branch -r`), not from the GitHub API.
-- GitHub Actions cannot be executed from this session; the workflow change is
+- GitHub Actions cannot be executed from this session; workflow changes are
   reviewed statically only.
+- `feature/real-midi-input` remains unmerged: it adds a dependency and needs
+  hardware to validate.
+- No license was added: the owner has not chosen one.
