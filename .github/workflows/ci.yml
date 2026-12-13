@@ -44,8 +44,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Check desktop crate
         run: cargo check -p aurivo-desktop --all-targets
+      - name: Clippy desktop crate
+        run: cargo clippy -p aurivo-desktop --all-targets -- -D warnings
       - name: Test desktop crate
         run: cargo test -p aurivo-desktop
 
@@ -55,7 +59,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Check desktop crate
         run: cargo check -p aurivo-desktop --all-targets
+      - name: Clippy desktop crate
+        run: cargo clippy -p aurivo-desktop --all-targets -- -D warnings
       - name: Test desktop crate
         run: cargo test -p aurivo-desktop
