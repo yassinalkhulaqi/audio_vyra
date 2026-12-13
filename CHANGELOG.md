@@ -17,6 +17,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Fixed
 
+- Linux packaging: `bundle.category` was `AudioVideo`, which the Tauri 2
+  bundler rejects (`invalid category`); use `Music`. The `deb` bundle now
+  builds locally (`AURIVO_0.1.0_amd64.deb`, 2.8 MiB, installs
+  `/usr/bin/aurivo-desktop`).
 - `aurivo-dsp` snapshot tests were not portable: exact FNV hashes of
   quantised samples flip when platform `sin`/`cos` differ in the last bit.
   They now compare peak, RMS and per-block RMS with a 0.1% tolerance, so

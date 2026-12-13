@@ -24,7 +24,7 @@
     "active": true,
     "publisher": "AURIVO contributors",
     "copyright": "Copyright 2026 AURIVO contributors",
-    "category": "AudioVideo",
+    "category": "Music",
     "shortDescription": "Real-time voice processing desktop app",
     "longDescription": "AURIVO is a low-latency voice effects chain with dynamics, tone, modulation, pitch and vocal effects, driven from a Tauri desktop app.",
     "icon": [
