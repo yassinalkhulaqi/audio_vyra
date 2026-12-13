@@ -124,6 +124,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Changed
 
+- Application icon redrawn as a waveform mark on a rounded tile
+  (`scripts/generate-icons.mjs`) and `icon.ico` now carries real
+  16/32/48/256 px PNG entries instead of a single 16 px image.
 - `AudioEngine` split into focused modules; the public facade is unchanged.
 - Documentation reconciled with the code (stale MIDI/automation non-goals,
   test-layer claims, roadmap and improvement plan).
