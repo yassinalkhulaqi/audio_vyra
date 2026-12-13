@@ -18,7 +18,7 @@ this host (Ubuntu 24.04, Rust 1.100.1).
 |------|--------|----------|
 | `cargo fmt --all -- --check` | PASS | clean |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | no warnings |
-| `cargo test --workspace` | PASS | 357 passed, 0 failed, 36 suites |
+| `cargo test --workspace` | PASS | 369 passed, 0 failed, 36 suites (after the two integrations) |
 | `cargo build --workspace --release` | PASS | Linux host |
 
 ## Workstream status
@@ -34,6 +34,8 @@ this host (Ubuntu 24.04, Rust 1.100.1).
 | Preset validation wiring | DONE |
 | CI gate alignment | DONE (workflow updated; not executed - no CI access) |
 | Docs + changelog | DONE |
+| Integration of `feature/lookahead-limiter` | DONE (merge + clippy fix, re-verified) |
+| Integration of `fix/config-migration` | DONE (merge + conflict resolution, re-verified) |
 
 ## Verified limitations
 
