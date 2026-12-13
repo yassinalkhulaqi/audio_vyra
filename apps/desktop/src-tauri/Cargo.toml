@@ -10,6 +10,7 @@ tauri-build.workspace = true
 tauri.workspace = true
 aurivo-core.workspace = true
 aurivo-audio-engine.workspace = true
+midir.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
