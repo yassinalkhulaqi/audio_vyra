@@ -36,6 +36,26 @@ The codebase is a Rust workspace with a **pure-DSP core**, a **real-time-safe
 audio engine** and a **thin desktop shell**. It runs on Windows, macOS and Linux
 wherever `cpal` and Tauri 2 are supported.
 
+<details>
+<summary><strong>Contents</strong></summary>
+
+- [Why AURIVO?](#why-aurivo)
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Architecture](#architecture)
+- [Using the app](#using-the-app)
+- [Diagnostic CLI](#diagnostic-cli)
+- [Development](#development)
+- [Troubleshooting](#troubleshooting)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
+</details>
+
 ## Why AURIVO?
 
 - **Live, not offline.** Start the duplex stream and hear edits as you make them.
@@ -72,9 +92,12 @@ wherever `cpal` and Tauri 2 are supported.
 
 ## Quick start
 
-Requires Rust stable (edition 2021), a platform audio stack supported by `cpal`
-(WASAPI / CoreAudio / ALSA), the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
-and F32-capable input/output devices.
+| Requirement | Notes |
+|-------------|-------|
+| Rust stable (edition 2021) | `rustup` recommended |
+| Platform audio stack | WASAPI (Windows), CoreAudio (macOS), ALSA (Linux) |
+| [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) | WebView + C toolchain |
+| F32-capable input and output | Other default formats are rejected with a `Stream` error |
 
 ```bash
 # 1. Build the library crates (no Tauri system dependencies needed)
@@ -228,6 +251,19 @@ See [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **CLI** - preset inspect/validate/list, state check/diff and WAV headers.
 
 Details and manual hardware checks: [`docs/TESTING.md`](docs/TESTING.md).
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---------|---------------|
+| `Stream` error when pressing Start | The default device format must be F32; try another input/output device |
+| No monitoring sound | **Mute** is off, output device and system volume are correct, and the level meter moves |
+| Crackles or dropouts | Watch overruns/underruns in **Audio health**; close CPU-heavy apps or prefer a device with a larger buffer |
+| Device list is stale after plugging hardware | Restart the app - devices are enumerated at startup |
+| Skipped effects under load | The `skips` counters in **Audio health** show lock contention on the audio thread |
+
+More answers in [`docs/FAQ.md`](docs/FAQ.md); report problems via
+[`docs/SUPPORT.md`](docs/SUPPORT.md).
 
 ## Documentation
 

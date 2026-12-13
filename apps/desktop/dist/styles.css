@@ -46,7 +46,7 @@
   --aurivo-gap: 12px;
 }
 .app-header { display:flex; align-items:center; justify-content:space-between; gap:var(--aurivo-gap); grid-column:1 / -1; }
-.skip-link { position:absolute; left:-9999px; top:0; z-index:20; padding:8px 12px; background:var(--aurivo-panel); border:1px solid var(--aurivo-accent); border-radius:var(--aurivo-radius); }
+.skip-link { position:absolute; left:-9999px; top:0; z-index:20; padding:8px 12px; background:var(--aurivo-panel); border:1px solid var(--aurivo-accent); border-radius:var(--aurivo-radius); color:var(--aurivo-text); }
 .skip-link:focus { left:8px; top:8px; }
 button[aria-pressed="true"] { border-color:var(--aurivo-accent); box-shadow:inset 0 0 0 1px var(--aurivo-accent); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:0.01ms !important; transition-duration:0.01ms !important; scroll-behavior:auto !important; } }
