@@ -98,6 +98,12 @@ impl EffectChain {
             .unwrap_or(false)
     }
 
+    /// Set a look-ahead window (ms) on a named effect; only look-ahead-capable
+    /// effects react. Real-time safe; no allocation.
+    pub fn set_lookahead_ms(&mut self, name: &str, ms: f32) {
+        self.pipeline.set_lookahead_ms(name, ms);
+    }
+
     pub fn remove(&mut self, name: &str) -> bool {
         if let Some(i) = self.index(name) {
             self.slots.remove(i);

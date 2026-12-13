@@ -12,6 +12,9 @@ pub trait AudioProcessor: Send {
     fn rebuild_at(&self, _sample_rate: u32) -> Option<Box<dyn AudioProcessor>> {
         None
     }
+    /// Optional look-ahead window in milliseconds. Only effects that support
+    /// look-ahead react; the default is a no-op. Adds no allocation in callbacks.
+    fn set_lookahead_ms(&mut self, _ms: f32) {}
 }
 
 macro_rules! rebuild_via {
@@ -101,6 +104,16 @@ impl ProcessingPipeline {
     }
     pub fn take(&mut self) -> Vec<Box<dyn AudioProcessor>> {
         std::mem::take(&mut self.processors)
+    }
+
+    /// Set a look-ahead window on every processor named `name`
+    /// (only look-ahead-capable effects react; others ignore it).
+    pub fn set_lookahead_ms(&mut self, name: &str, ms: f32) {
+        for p in self.processors.iter_mut() {
+            if p.name() == name {
+                p.set_lookahead_ms(ms);
+            }
+        }
     }
 }
 
@@ -319,6 +332,9 @@ impl AudioProcessor for PeakLimiter {
     }
     fn set_bypass(&mut self, b: bool) {
         PeakLimiter::set_bypass(self, b);
+    }
+    fn set_lookahead_ms(&mut self, ms: f32) {
+        PeakLimiter::set_lookahead_ms(self, ms);
     }
     rebuild_via!(PeakLimiter);
 }

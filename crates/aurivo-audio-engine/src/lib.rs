@@ -311,6 +311,15 @@ impl AudioEngine {
             .unwrap_or(0.0)
     }
 
+    /// Set a look-ahead window (ms) on the final `limiter` stage. `0` disables
+    /// look-ahead (original zero-latency behaviour). No allocation in the
+    /// audio callback; preserved across device-rate rebuilds.
+    pub fn set_limiter_lookahead_ms(&self, ms: f32) {
+        if let Ok(mut chain) = self.chain.lock() {
+            chain.set_lookahead_ms("limiter", ms);
+        }
+    }
+
     /// Parse and route raw MIDI bytes through the control map.
     pub fn handle_midi(&self, bytes: &[u8]) -> MidiRoute {
         let events = match self.midi_parser.lock() {
