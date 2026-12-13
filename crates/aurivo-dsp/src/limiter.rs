@@ -71,7 +71,7 @@ impl PeakLimiter {
     /// name and chain position are unchanged. Non-finite/negative → 0.
     pub fn set_lookahead_ms(&mut self, ms: f32) {
         let ms = safe_ms(ms);
-        let samples = ((self.sample_rate * ms / 1000.0) as usize).max(0);
+        let samples = (self.sample_rate * ms / 1000.0) as usize;
         if samples != self.lookahead_samples {
             self.lookahead_samples = samples;
             self.delay = vec![0.0; samples];
