@@ -5,8 +5,29 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ## [Unreleased]
 
+### Security
+
+- Preset directories and preset-bundle files from the UI are now resolved
+  through `paths.rs` under the app config directory like every other
+  user-supplied path; bundle file names pass through `safe_file_name`
+  (`resolve_file_under`). Previously these commands accepted arbitrary
+  absolute or `..` paths, contradicting `docs/SECURITY.md`.
+- `save_preset` rejects structurally invalid presets and `import_bundle`
+  skips them, using the previously test-only `presets::validate`.
+
 ### Fixed
 
+- `aurivo-dsp` snapshot tests were not portable: exact FNV hashes of
+  quantised samples flip when platform `sin`/`cos` differ in the last bit.
+  They now compare peak, RMS and per-block RMS with a 0.1% tolerance, so
+  `cargo test --workspace` passes on Linux again (it failed on `main`).
+- Saving a recording to a subdirectory failed because the parent directory
+  was never created; `save_recording` now creates it with `ensure_dir`.
+- Desktop crate failed the workspace clippy gate (dead code in `paths.rs`
+  and `presets.rs`, `derivable_impls`, `unnecessary_sort_by`,
+  `manual_is_multiple_of`). The helpers are now used in production paths.
+- CI never ran clippy on the desktop crate; both desktop jobs now run
+  `cargo clippy -p aurivo-desktop --all-targets -- -D warnings`.
 - Desktop crate failed to build on `main`: Tauri 2 NSIS `installMode`
   `perUser` is not a valid variant; use `currentUser`.
 
