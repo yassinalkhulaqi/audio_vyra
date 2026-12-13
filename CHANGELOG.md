@@ -17,6 +17,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Fixed
 
+- Skip link text was the browser-default blue on the dark panel (contrast
+  1.9:1, fails WCAG AA); it now uses the panel text color.
 - Linux packaging: `bundle.category` was `AudioVideo`, which the Tauri 2
   bundler rejects (`invalid category`); use `Music`. The `deb` bundle now
   builds locally (`AURIVO_0.1.0_amd64.deb`, 2.8 MiB, installs
