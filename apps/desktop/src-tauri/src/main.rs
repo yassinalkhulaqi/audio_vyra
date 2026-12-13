@@ -27,6 +27,17 @@ fn user_path(app: &AppHandle, input: &str) -> Result<PathBuf, String> {
     paths::resolve_under(&app_root(app), input).map_err(|e| e.to_string())
 }
 
+/// Resolve a user-supplied directory under the app directory.
+fn user_dir(app: &AppHandle, input: &str) -> Result<String, String> {
+    user_path(app, input).map(|path| path.to_string_lossy().into_owned())
+}
+
+/// Resolve a user-supplied file path under the app directory and sanitise the
+/// final file name so it cannot escape or contain surprising characters.
+fn user_file_path(app: &AppHandle, input: &str) -> Result<PathBuf, String> {
+    paths::resolve_file_under(&app_root(app), input).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn default_paths(_app: AppHandle) -> (String, String, String) {
     (
@@ -320,7 +331,15 @@ fn save_recording(
     state: State<'_, Mutex<AudioEngine>>,
     path: String,
 ) -> Result<(), String> {
+    let root = app_root(&app);
     let path = user_path(&app, &path)?;
+    if let Some(parent) = path.parent() {
+        if let Ok(relative) = parent.strip_prefix(&root) {
+            if !relative.as_os_str().is_empty() {
+                paths::ensure_dir(&root, &relative.to_string_lossy()).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     state
         .lock()
         .unwrap()
@@ -345,48 +364,62 @@ fn stop_playback(state: State<'_, Mutex<AudioEngine>>) {
     state.lock().unwrap().stop_playback()
 }
 #[tauri::command]
-fn list_presets(dir: String) -> Result<Vec<String>, String> {
-    presets::list(&dir).map_err(|e| e.to_string())
+fn list_presets(app: AppHandle, dir: String) -> Result<Vec<String>, String> {
+    presets::list(&user_dir(&app, &dir)?).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn save_preset(dir: String, preset: Preset) -> Result<(), String> {
-    presets::save(&dir, &preset).map_err(|e| e.to_string())
+fn save_preset(app: AppHandle, dir: String, preset: Preset) -> Result<(), String> {
+    let problems = presets::validate(&preset);
+    if !problems.is_empty() {
+        return Err(format!("invalid preset: {}", problems.join("; ")));
+    }
+    presets::save(&user_dir(&app, &dir)?, &preset).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn install_factory_presets(dir: String) -> Result<Vec<String>, String> {
-    presets::install_factory(&dir).map_err(|e| e.to_string())
+fn install_factory_presets(app: AppHandle, dir: String) -> Result<Vec<String>, String> {
+    presets::install_factory(&user_dir(&app, &dir)?).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn export_presets(dir: String) -> Result<presets::PresetBundle, String> {
-    presets::export_bundle(&dir).map_err(|e| e.to_string())
+fn export_presets(app: AppHandle, dir: String) -> Result<presets::PresetBundle, String> {
+    presets::export_bundle(&user_dir(&app, &dir)?).map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn import_presets(
+    app: AppHandle,
     dir: String,
     bundle: presets::PresetBundle,
     overwrite: bool,
 ) -> Result<usize, String> {
-    presets::import_bundle(&dir, &bundle, overwrite).map_err(|e| e.to_string())
+    presets::import_bundle(&user_dir(&app, &dir)?, &bundle, overwrite).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn export_presets_to_file(dir: String, path: String) -> Result<(), String> {
+fn export_presets_to_file(app: AppHandle, dir: String, path: String) -> Result<(), String> {
+    let dir = user_dir(&app, &dir)?;
+    let path = user_file_path(&app, &path)?;
     let bundle = presets::export_bundle(&dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    paths::atomic_write(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn import_presets_from_file(dir: String, path: String, overwrite: bool) -> Result<usize, String> {
+fn import_presets_from_file(
+    app: AppHandle,
+    dir: String,
+    path: String,
+    overwrite: bool,
+) -> Result<usize, String> {
+    let dir = user_dir(&app, &dir)?;
+    let path = user_file_path(&app, &path)?;
     let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let bundle: presets::PresetBundle = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     presets::import_bundle(&dir, &bundle, overwrite).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn load_preset(dir: String, name: String) -> Result<Preset, String> {
-    presets::load(&dir, &name).map_err(|e| e.to_string())
+fn load_preset(app: AppHandle, dir: String, name: String) -> Result<Preset, String> {
+    presets::load(&user_dir(&app, &dir)?, &name).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn delete_preset(dir: String, name: String) -> Result<(), String> {
-    presets::delete(&dir, &name).map_err(|e| e.to_string())
+fn delete_preset(app: AppHandle, dir: String, name: String) -> Result<(), String> {
+    presets::delete(&user_dir(&app, &dir)?, &name).map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn apply_preset(state: State<'_, Mutex<AudioEngine>>, preset: Preset) {
@@ -671,14 +704,14 @@ mod fuzz_preset_json {
         if depth == 0 {
             return match rng.next() % 4 {
                 0 => Value::Null,
-                1 => Value::Bool(rng.next() % 2 == 0),
+                1 => Value::Bool(rng.next().is_multiple_of(2)),
                 2 => Value::Number((rng.next() as i64).into()),
                 _ => Value::String(format!("s{}", rng.next() % 100)),
             };
         }
         match rng.next() % 7 {
             0 => Value::Null,
-            1 => Value::Bool(rng.next() % 2 == 0),
+            1 => Value::Bool(rng.next().is_multiple_of(2)),
             2 => Value::Number((rng.next() as i64).into()),
             3 => serde_json::Number::from_f64((rng.next() as i64) as f64 / 7.0)
                 .map(Value::Number)
@@ -698,7 +731,7 @@ mod fuzz_preset_json {
                     "delay_time",
                     "x",
                 ] {
-                    if rng.next() % 2 == 0 {
+                    if rng.next().is_multiple_of(2) {
                         o.insert(key.into(), gen(rng, depth - 1));
                     }
                 }

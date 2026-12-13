@@ -197,16 +197,7 @@ pub fn save(dir: &str, preset: &Preset) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let preset = migrate(preset.clone());
     let text = serde_json::to_string_pretty(&preset).map_err(json_error)?;
-    let final_path = preset_path(dir, &preset.name);
-    let temp_path = final_path.with_extension("json.tmp");
-    fs::write(&temp_path, text)?;
-    match fs::rename(&temp_path, &final_path) {
-        Ok(()) => Ok(()),
-        Err(rename_error) => {
-            let _ = fs::remove_file(&temp_path);
-            Err(rename_error)
-        }
-    }
+    crate::paths::atomic_write(&preset_path(dir, &preset.name), text.as_bytes())
 }
 
 pub fn load(dir: &str, name: &str) -> io::Result<Preset> {
@@ -250,7 +241,7 @@ pub fn list_detailed(dir: &str) -> io::Result<Vec<PresetSummary>> {
             param_count: preset.params.len(),
         });
     }
-    summaries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    summaries.sort_by_cached_key(|summary| summary.name.to_lowercase());
     Ok(summaries)
 }
 
@@ -275,6 +266,9 @@ pub fn import_bundle(dir: &str, bundle: &PresetBundle, overwrite: bool) -> io::R
     fs::create_dir_all(dir)?;
     let mut imported = 0;
     for preset in &bundle.presets {
+        if !validate(preset).is_empty() {
+            continue;
+        }
         let path = preset_path(dir, &preset.name);
         if path.exists() && !overwrite {
             continue;
@@ -537,6 +531,29 @@ mod tests {
             8
         );
         fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(target).unwrap();
+    }
+
+    #[test]
+    fn import_bundle_skips_structurally_invalid_presets() {
+        let target = temp_dir("import-invalid");
+        let good = Preset {
+            name: "Good".into(),
+            ..Preset::default()
+        };
+        let mut bad = Preset {
+            name: "Bad".into(),
+            ..Preset::default()
+        };
+        bad.params.insert("gain_db".into(), f32::NAN);
+        let bundle = PresetBundle {
+            version: PRESET_FORMAT_VERSION,
+            presets: vec![good, bad],
+        };
+        let imported = import_bundle(target.to_str().unwrap(), &bundle, false).unwrap();
+        assert_eq!(imported, 1);
+        assert!(target.join("Good.json").exists());
+        assert!(!target.join("Bad.json").exists());
         fs::remove_dir_all(target).unwrap();
     }
 

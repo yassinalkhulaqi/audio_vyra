@@ -7,24 +7,13 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     pub input_device: Option<String>,
     pub output_device: Option<String>,
     pub params: BTreeMap<String, f32>,
     #[serde(default)]
     pub state: Option<AppState>,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            input_device: None,
-            output_device: None,
-            params: BTreeMap::new(),
-            state: None,
-        }
-    }
 }
 
 pub fn load<P: AsRef<Path>>(path: P) -> io::Result<Config> {
@@ -37,23 +26,9 @@ pub fn load<P: AsRef<Path>>(path: P) -> io::Result<Config> {
 }
 
 pub fn save<P: AsRef<Path>>(path: P, cfg: &Config) -> io::Result<()> {
-    if let Some(dir) = path.as_ref().parent() {
-        if !dir.as_os_str().is_empty() {
-            fs::create_dir_all(dir)?;
-        }
-    }
     let text = serde_json::to_string_pretty(cfg)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
-    let final_path = path.as_ref();
-    let temp_path = final_path.with_extension("json.tmp");
-    fs::write(&temp_path, &text)?;
-    match fs::rename(&temp_path, final_path) {
-        Ok(()) => Ok(()),
-        Err(err) => {
-            let _ = fs::remove_file(&temp_path);
-            Err(err)
-        }
-    }
+    crate::paths::atomic_write(path.as_ref(), text.as_bytes())
 }
 
 #[cfg(test)]
