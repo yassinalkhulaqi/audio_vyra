@@ -16,6 +16,7 @@
 - `docs/RELEASING.md` — versioning and release steps.
 - `docs/ROADMAP.md` — remaining work.
 - `docs/TESTING.md` — test layers and invariants.
+- `docs/SUPPORT.md` — where to report problems and ask questions.
 - `docs/USER-GUIDE.md` — how to use the desktop app.
 - `docs/decisions/` — architecture decision records.
 

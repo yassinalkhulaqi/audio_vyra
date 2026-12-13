@@ -112,7 +112,7 @@ vyra/
 
 1. **Start** — pick input/output (or leave the lists empty for defaults), press **Start** or hit `Space`.
 2. **Gain** — drag *Gain dB* (−24…+24); applied live through a lock-free atomic.
-3. **Levels** — the bar tracks RMS; the peak readout and `CLIP` flag show headroom; `R` resets the clip flag.
+3. **Levels** — the bar tracks RMS; the peak readout and `CLIP` flag show headroom; *Reset clip* clears the flag.
 4. **Effects** — each section has live sliders; the sidebar toggles bypass and reorders the chain (buttons or drag and drop).
 5. **Output** — set *Out gain*, check *Mute* (or press `M`) to control monitoring; the limiter catches peaks.
 6. **Recorder** — press `R` or *Record*, save the processed mono signal as WAV, then play it back.
@@ -195,7 +195,7 @@ Create a focused branch from `main`, keep the DSP crate pure, never allocate or 
 
 ## Roadmap
 
-High-value items include real MIDI input, per-parameter automation curves, audio-rate chain rebuilding, per-channel DSP, A/B compare, recording latency compensation, a runtime effect registry, accessibility/localisation and installer packaging. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full prioritised list.
+High-value items include real MIDI device input, per-parameter automation curves with phase persistence, audio-rate chain rebuilding, per-channel DSP, end-to-end recording latency compensation, a formal accessibility audit, localisation completeness and installer packaging. See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the full prioritised list.
 
 ---
 

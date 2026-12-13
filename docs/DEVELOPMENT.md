@@ -48,6 +48,8 @@ cargo build --workspace
 On Windows, `scripts/check.ps1` runs all four steps. On Linux and macOS, use
 `scripts/check.sh`.
 
+Markdown links are checked with `node scripts/check-links.mjs`.
+
 ## Local verification note
 
 On a host where the workspace gate cannot run, verify the library crates
