@@ -640,12 +640,16 @@ mod tests {
     fn collision_uses_sanitised_file_name() {
         let dir = temp_dir("sanitised-collision");
         let path = dir.to_str().unwrap();
-        let mut a = Preset::default();
-        a.name = "My Preset".into(); // sanitises to My_Preset
+        let a = Preset {
+            name: "My Preset".into(), // sanitises to My_Preset
+            ..Preset::default()
+        };
         save_with(path, &a, false).unwrap();
 
-        let mut b = Preset::default();
-        b.name = "My_Preset".into(); // different raw name, same sanitised target
+        let b = Preset {
+            name: "My_Preset".into(), // different raw name, same sanitised target
+            ..Preset::default()
+        };
         assert!(exists(path, &b.name));
         let err = save_with(path, &b, false).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
