@@ -10,7 +10,7 @@ drive it in [`ARCHITECTURE_AUDIT.md`](ARCHITECTURE_AUDIT.md) and
 - `main` is never modified. All work happens on `completion/*` branches and is
   integrated on `completion/final-integration`.
 - Nothing is pushed. No GitHub PR, release or remote setting is touched.
-- No license is added: the repository owner has not chosen one.
+- License at that time: none. The owner later chose MIT (see `LICENSE`).
 - Claims require evidence. A gate is PASS only after it actually ran.
 
 ## Environment used for this pass

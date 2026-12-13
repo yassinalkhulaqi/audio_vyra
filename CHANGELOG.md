@@ -95,6 +95,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   MIDI learn + tap-tempo. Desktop `MidiState` + commands
   `midi_list_inputs`, `midi_connect`, `midi_disconnect`, `handle_midi`,
   `midi_learn`, `midi_cancel_learn`, `midi_tempo`.
+- MIT `LICENSE`; `license = "MIT"` on every crate (was no license / all
+  rights reserved).
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the

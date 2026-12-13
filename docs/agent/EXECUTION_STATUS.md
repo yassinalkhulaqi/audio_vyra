@@ -49,4 +49,4 @@ this host (Ubuntu 24.04, Rust 1.100.1).
   reviewed statically only.
 - `feature/real-midi-input` is integrated and compiles, but real MIDI device
   input is unverified (no hardware).
-- No license was added: the owner has not chosen one.
+- License at that time: none. The owner later chose MIT (see `LICENSE`).

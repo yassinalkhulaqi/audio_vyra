@@ -100,4 +100,4 @@ pass to avoid breaking the no-bundler frontend; documented as residual risk.
 
 - The mono-DSP architecture (ADR-002) and the no-bundler frontend (ADR-004)
   are recorded decisions, not defects.
-- No license file is added: that is an owner decision.
+- License at that time: none. The owner later chose MIT (see `LICENSE`).
