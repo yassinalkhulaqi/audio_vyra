@@ -9,6 +9,13 @@ function boot() {
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => { el.className = 'toast'; }, 3200);
     }
+    function errorText(error) {
+      if (error && typeof error === 'object') {
+        const detail = error.detail ?? error.message ?? JSON.stringify(error);
+        return (error.kind ? error.kind + ': ' : '') + detail;
+      }
+      return String(error);
+    }
     const i18n = window.AURIVO_I18N;
     if (i18n) {
       const langSelect = document.getElementById('ui_lang');
@@ -44,7 +51,7 @@ function boot() {
         document.getElementById('status').textContent = 'Running';
         const si = await invoke('stream_info');
         document.getElementById('stream_info').textContent = `in ${si[0]} Hz · out ${si[1]} Hz · ${si[2]} ch` + (si[0] !== si[1] ? ' (resampling)' : '');
-      } catch(e) { toast('Start failed: ' + e); }
+      } catch(e) { toast('Start failed: ' + errorText(e)); }
     };
     document.getElementById('stop').onclick = async () => {
       await invoke('stop_engine');
@@ -311,11 +318,11 @@ function boot() {
     document.getElementById('rec_stop').onclick = async () => { await invoke('stop_recording'); };
     document.getElementById('rec_save').onclick = async () => {
       try { await invoke('save_recording', { path: document.getElementById('rec_path').value }); }
-      catch(e) { toast('Save failed: ' + e); }
+      catch(e) { toast('Save failed: ' + errorText(e)); }
     };
     document.getElementById('play_btn').onclick = async () => {
       try { await invoke('play_wav', { path: document.getElementById('play_path').value }); }
-      catch(e) { toast('Playback failed: ' + e); }
+      catch(e) { toast('Playback failed: ' + errorText(e)); }
     };
     document.getElementById('play_stop').onclick = async () => { await invoke('stop_playback'); };
     setInterval(async () => {
@@ -364,14 +371,14 @@ function boot() {
       const dir = prDir();
       try { await invoke('save_preset', { dir, preset }); refreshPresets(); toast('Preset saved', 'ok'); }
       catch(e) {
-        const msg = String(e);
+        const msg = errorText(e);
         if (msg.includes('already exists')) {
           if (confirm('A preset named "' + preset.name + '" already exists. Overwrite it?')) {
             try { await invoke('save_preset', { dir, preset, overwrite: true }); refreshPresets(); toast('Preset saved', 'ok'); }
-            catch(e2) { toast('Save failed: ' + e2); }
+            catch(e2) { toast('Save failed: ' + errorText(e2)); }
           }
         } else {
-          toast('Save failed: ' + e);
+          toast('Save failed: ' + msg);
         }
       }
     };
@@ -383,24 +390,24 @@ function boot() {
         await invoke('apply_preset', { preset: p });
         await syncAll();
         document.getElementById('pr_info').textContent = 'Loaded ' + p.name;
-      } catch(e) { toast('Load failed: ' + e); }
+      } catch(e) { toast('Load failed: ' + errorText(e)); }
     };
     document.getElementById('pr_delete').onclick = async () => {
       const name = document.getElementById('pr_list').value;
       if (!name) return;
       try { await invoke('delete_preset', { dir: prDir(), name }); refreshPresets(); }
-      catch(e) { toast('Delete failed: ' + e); }
+      catch(e) { toast('Delete failed: ' + errorText(e)); }
     };
     document.getElementById('pr_factory').onclick = async () => {
       try { await invoke('install_factory_presets', { dir: prDir() }); refreshPresets(); }
-      catch(e) { toast('Install failed: ' + e); }
+      catch(e) { toast('Install failed: ' + errorText(e)); }
     };
     document.getElementById('pr_export').onclick = async () => {
       try {
         const path = document.getElementById('pr_bundle').value;
         await invoke('export_presets_to_file', { dir: prDir(), path });
         toast('Presets exported', 'ok');
-      } catch(e) { toast('Export failed: ' + e); }
+      } catch(e) { toast('Export failed: ' + errorText(e)); }
     };
     document.getElementById('pr_import').onclick = async () => {
       try {
@@ -408,7 +415,7 @@ function boot() {
         const n = await invoke('import_presets_from_file', { dir: prDir(), path, overwrite: false });
         refreshPresets();
         toast('Imported ' + n + ' presets', 'ok');
-      } catch(e) { toast('Import failed: ' + e); }
+      } catch(e) { toast('Import failed: ' + errorText(e)); }
     };
     refreshPresets();
     async function refreshToggles() {
@@ -518,13 +525,13 @@ function boot() {
     }
     document.getElementById('st_dump').onclick = async () => {
       try { document.getElementById('st_json').value = JSON.stringify(await invoke('get_state'), null, 2); }
-      catch(e) { toast('Dump failed: ' + e); }
+      catch(e) { toast('Dump failed: ' + errorText(e)); }
     };
     document.getElementById('st_apply').onclick = async () => {
       try {
         await invoke('set_state', { newState: JSON.parse(document.getElementById('st_json').value) });
         await syncAll();
-      } catch(e) { toast('Apply failed: ' + e); }
+      } catch(e) { toast('Apply failed: ' + errorText(e)); }
     };
     document.getElementById('cfg_save').onclick = async () => {
       const cfg = {
@@ -534,7 +541,7 @@ function boot() {
         state: await invoke('get_state'),
       };
       try { await invoke('save_config', { cfg }); toast('Configuration saved', 'ok'); }
-      catch(e) { toast('Save config failed: ' + e); }
+      catch(e) { toast('Save config failed: ' + errorText(e)); }
     };
     document.getElementById('cfg_load').onclick = async () => {
       try {
@@ -546,7 +553,7 @@ function boot() {
           await invoke('set_input_gain', { db: cfg.params.gain_db });
           await syncAll();
         }
-      } catch(e) { toast('Load config failed: ' + e); }
+      } catch(e) { toast('Load config failed: ' + errorText(e)); }
     };
     document.getElementById('stats_reset').onclick = async () => { await invoke('reset_audio_stats'); };
     document.getElementById('rt_stats_reset').onclick = async () => { await invoke('reset_rt_stats'); };
