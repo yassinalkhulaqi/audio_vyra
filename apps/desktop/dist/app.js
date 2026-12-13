@@ -361,8 +361,19 @@ function boot() {
         chain: s.chain,
         eq_bands: s.eq_bands,
       };
-      try { await invoke('save_preset', { dir: prDir(), preset }); refreshPresets(); toast('Preset saved', 'ok'); }
-      catch(e) { toast('Save failed: ' + e); }
+      const dir = prDir();
+      try { await invoke('save_preset', { dir, preset }); refreshPresets(); toast('Preset saved', 'ok'); }
+      catch(e) {
+        const msg = String(e);
+        if (msg.includes('already exists')) {
+          if (confirm('A preset named "' + preset.name + '" already exists. Overwrite it?')) {
+            try { await invoke('save_preset', { dir, preset, overwrite: true }); refreshPresets(); toast('Preset saved', 'ok'); }
+            catch(e2) { toast('Save failed: ' + e2); }
+          }
+        } else {
+          toast('Save failed: ' + e);
+        }
+      }
     };
     document.getElementById('pr_load').onclick = async () => {
       const name = document.getElementById('pr_list').value;
