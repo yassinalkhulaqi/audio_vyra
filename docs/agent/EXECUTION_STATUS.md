@@ -18,8 +18,9 @@ this host (Ubuntu 24.04, Rust 1.100.1).
 |------|--------|----------|
 | `cargo fmt --all -- --check` | PASS | clean |
 | `cargo clippy --workspace --all-targets -- -D warnings` | PASS | no warnings |
-| `cargo test --workspace` | PASS | 383 passed, 0 failed, 36 suites |
+| `cargo test --workspace` | PASS | 385 passed, 0 failed, 36 suites |
 | `cargo build --workspace --release` | PASS | Linux host, LTO release profile |
+| `cargo tauri build --bundles deb` | PASS | `AURIVO_0.1.0_amd64.deb` (2.8 MiB) after fixing the invalid bundle category |
 
 ## Workstreams
 
@@ -33,7 +34,8 @@ this host (Ubuntu 24.04, Rust 1.100.1).
 | Atomic write de-duplication | DONE |
 | Preset validation wiring | DONE |
 | CI gate alignment | DONE (workflow updated; not executed - no CI access) |
-| Integration of 10 remote branches | DONE (see `PULL_REQUEST_AUDIT.md`) |
+| Integration of 11 remote branches | DONE (see `PULL_REQUEST_AUDIT.md`) |
+| Linux installer packaging | DONE (deb verified locally) |
 | Docs + changelog | DONE |
 
 ## Verified limitations
@@ -45,6 +47,6 @@ this host (Ubuntu 24.04, Rust 1.100.1).
   branches (`git branch -r`), not from the GitHub API.
 - GitHub Actions cannot be executed from this session; workflow changes are
   reviewed statically only.
-- `feature/real-midi-input` remains unmerged: it adds a dependency and needs
-  hardware to validate.
+- `feature/real-midi-input` is integrated and compiles, but real MIDI device
+  input is unverified (no hardware).
 - No license was added: the owner has not chosen one.

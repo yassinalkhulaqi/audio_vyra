@@ -23,7 +23,7 @@ its own verification run.
 | `feature/dsp-effects` | 7 / 9 | Points at `dffb0cf` | DUPLICATE | Superseded |
 | `feature/lookahead-limiter` | 2 / 5 | Optional true look-ahead limiter, tested | USEFUL | **INTEGRATED** on `completion/02-lookahead-limiter`; one clippy fix (`unnecessary_min_or_max`) added after the merge |
 | `feature/preset-collision-policy` | 2 / 4 | No silent preset overwrite; confirm dialog; tested | USEFUL | **INTEGRATED** on `completion/04-preset-collision`; combined with path sandboxing and validation |
-| `feature/real-midi-input` | 2 / 7 | `midir` device input + Tauri bridge | NEEDS REVISION | New dependency and hardware-dependent; cannot be validated here |
+| `feature/real-midi-input` | 2 / 7 | `midir` device input + Tauri bridge | USEFUL (hardware-gated) | **INTEGRATED** on `completion/11-midi-input`; compiles and its unit tests pass, but real device input is unverified (no MIDI hardware) |
 | `feature/tests` | 7 / 9 | Points at `dffb0cf` | DUPLICATE | Superseded |
 | `fix/config-migration` | 2 / 2 | Versioned config envelope + legacy migration, tested | USEFUL | **INTEGRATED** on `completion/03-config-migration`; conflict in `config.rs` resolved to keep the versioned envelope *and* the shared atomic write |
 | `fix/rt-callback-allocations` | 3 / 12 | Chunked callback processing, bound resampler buffer, lock-free WAV playback | USEFUL | **INTEGRATED** on `completion/07-rt-callback` (includes the engine module split) |
@@ -41,6 +41,6 @@ its own verification run.
   its content is a conventional MIT license.
 - `release/v0.2.0-candidate` fixes the release-workflow finding (A6) in this
   pass's architecture audit; it is the recommended next integration target.
-- Every useful branch is now integrated except `feature/real-midi-input`
-  (new dependency, needs hardware to validate). Each integration was followed
-  by fmt, clippy and the workspace test gate.
+- Every useful branch is now integrated, including `feature/real-midi-input`
+  (runtime device input still unverified - no MIDI hardware). Each
+  integration was followed by fmt, clippy and the workspace test gate.
