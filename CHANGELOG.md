@@ -30,7 +30,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   `cargo clippy -p aurivo-desktop --all-targets -- -D warnings`.
 - Desktop crate failed to build on `main`: Tauri 2 NSIS `installMode`
   `perUser` is not a valid variant; use `currentUser`.
-
+- Session config is now a **versioned envelope** (`version`,
+  `CONFIG_FORMAT_VERSION = 1`); legacy flat configs (top-level `gain_db`
+  + device names) are migrated on load; `version` 0 upgraded; newer
+  versions rejected; non-finite `params` dropped; atomic write unchanged.
 - Tauri UI no longer fails at startup because the global API is enabled and
   initialization waits for `DOMContentLoaded`.
 - Command argument keys use the camelCase names Tauri expects.
