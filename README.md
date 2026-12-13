@@ -4,8 +4,8 @@
 
 <h1 align="center">AURIVO</h1>
 
-<p align="center"><strong>Real-time voice processing for the desktop.</strong><br/>
-Low-latency, live-playable effects chain written in Rust, wrapped in a Tauri&nbsp;2 desktop app.</p>
+<p align="center"><strong>Free, open-source real-time voice processor for the desktop.</strong><br/>
+A low-latency, live-playable effects chain written in Rust, wrapped in a Tauri&nbsp;2 desktop app.</p>
 
 <p align="center">
   <a href="https://github.com/yassinalkhulaqi/audio_vyra/actions/workflows/ci.yml"><img src="https://github.com/yassinalkhulaqi/audio_vyra/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -13,6 +13,7 @@ Low-latency, live-playable effects chain written in Rust, wrapped in a Tauri&nbs
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-4c8eda" alt="Linux, macOS, Windows" />
   <img src="https://img.shields.io/badge/edition-2021-black" alt="Rust edition 2021" />
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license" />
 </p>
 
 <p align="center">
@@ -271,8 +272,8 @@ change, and run the full verification gate before opening a PR. See
 
 ## License
 
-No license file yet. Until one is added, all rights are reserved by the
-repository owner.
+[MIT](LICENSE) - free to use, modify and distribute with attribution. See
+[`LICENSE`](LICENSE) for the full text.
 
 ## Credits
 
