@@ -368,12 +368,18 @@ fn list_presets(app: AppHandle, dir: String) -> Result<Vec<String>, String> {
     presets::list(&user_dir(&app, &dir)?).map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn save_preset(app: AppHandle, dir: String, preset: Preset) -> Result<(), String> {
+fn save_preset(
+    app: AppHandle,
+    dir: String,
+    preset: Preset,
+    overwrite: Option<bool>,
+) -> Result<(), String> {
     let problems = presets::validate(&preset);
     if !problems.is_empty() {
         return Err(format!("invalid preset: {}", problems.join("; ")));
     }
-    presets::save(&user_dir(&app, &dir)?, &preset).map_err(|e| e.to_string())
+    presets::save_with(&user_dir(&app, &dir)?, &preset, overwrite.unwrap_or(false))
+        .map_err(|e| e.to_string())
 }
 #[tauri::command]
 fn install_factory_presets(app: AppHandle, dir: String) -> Result<Vec<String>, String> {

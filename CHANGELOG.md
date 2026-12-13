@@ -70,6 +70,11 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   no-op) + `ProcessingPipeline`/`EffectChain` forwarding +
   `AudioEngine::set_limiter_lookahead_ms`. Stage name + 12-stage order
   unchanged. Added latency equals the look-ahead window.
+- Preset collision policy: `presets::save_with(dir, preset, overwrite)`
+  + `presets::exists` (sanitised-name match); no silent overwrite
+  (`io::ErrorKind::AlreadyExists`); atomic write preserved; `save_preset`
+  Tauri command accepts `overwrite: Option<bool>` (default false); UI
+  asks to confirm before overwriting.
 - Tempo-synced automation: a shared BPM with musical divisions per route,
   exposed through the engine API alongside free-running LFOs.
 - `RtParam` lock-free parameter snapshots and `try_lock` everywhere in the
