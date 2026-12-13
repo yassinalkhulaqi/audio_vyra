@@ -5,6 +5,7 @@ pub mod control;
 pub mod history;
 pub mod latency;
 pub mod midi;
+pub mod params;
 pub mod recorder;
 pub mod registry;
 pub mod resampler;

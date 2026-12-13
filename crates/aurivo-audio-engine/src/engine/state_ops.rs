@@ -29,6 +29,7 @@ impl AudioEngine {
     }
 
     pub fn apply_state(&self, s: &AppState) {
+        let s = s.sanitized();
         if !s.chain.is_empty() {
             self.reorder_effects(&s.chain);
         }
