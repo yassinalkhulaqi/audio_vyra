@@ -93,9 +93,9 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 ## Quality
 
-14. **Real-time allocation removal** — preallocate callback scratch buffers
-    and replace growing `Vec`s in the resampler and recorder so no callback
-    allocates (see `docs/PERFORMANCE.md`).
+14. ~~**Real-time allocation removal**~~ — done: callback scratch buffers are
+    preallocated, the resampler pending buffer is bounded and the recorder
+    stops at its preallocated capacity (see `docs/PERFORMANCE.md`).
 15. **Property-based testing** via `proptest` for state round-trips.
 16. **Windows/macOS/Linux real-device smoke tests** (manual checklist in
     `docs/TESTING.md`; optional self-hosted runners).

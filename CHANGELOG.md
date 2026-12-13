@@ -66,6 +66,12 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Soak tests: the full 12-stage chain for 60 seconds of audio (finite,
+  bounded output) and 10 seconds of hostile full-scale input.
+- Measured DSP baseline in `docs/PERFORMANCE.md` (full chain 148.5 ns/sample
+  at 48 kHz on a 4-vCPU VM, ~0.7% of one core).
+- The recorder buffer is preallocated when recording starts and `push` never
+  allocates; recording stops at capacity and counts dropped samples.
 - Parameter descriptor registry (`aurivo_audio_engine::params`) that
   sanitises untrusted state and is exposed through `parameter_schema`.
 - Workspace-shared metadata, lints (`unsafe_code` forbidden) and a thin-LTO

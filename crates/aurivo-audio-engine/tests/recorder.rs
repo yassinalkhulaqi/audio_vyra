@@ -32,6 +32,20 @@ fn recorder_start_clears_previous_take() {
 }
 
 #[test]
+fn recorder_never_allocates_past_its_capacity() {
+    let mut rec = RecorderState::new(48000, 1);
+    rec.capacity = 8;
+    rec.start();
+    assert!(rec.samples.capacity() >= 8);
+    rec.push(&[0.1; 5]);
+    rec.push(&[0.2; 5]);
+    assert_eq!(rec.samples.len(), 8);
+    assert_eq!(rec.dropped, 2);
+    assert!(!rec.recording, "recording stops when the buffer is full");
+    assert_eq!(rec.samples.capacity(), 8, "push never grows the buffer");
+}
+
+#[test]
 fn wav_round_trip_mono_16bit() {
     let path = temp_wav("mono");
     let samples: Vec<f32> = (0..1000)
