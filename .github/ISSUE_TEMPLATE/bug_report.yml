@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in AURIVO does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please never paste secrets or private audio.
+        For a security issue, follow `docs/SECURITY.md` instead of opening an issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the engine with ...
+        2. Enable ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Audio engine / devices
+        - DSP effect
+        - Desktop UI
+        - Presets / configuration
+        - Recorder / playback
+        - CLI
+        - Build / packaging
+        - Documentation
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: Output of `git rev-parse --short HEAD` or the release tag.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: e.g. Windows 11, macOS 15, Ubuntu 24.04
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error messages
+      description: Paste any error text or counter values from the Audio health panel.
+      render: text

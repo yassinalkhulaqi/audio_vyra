@@ -17,6 +17,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Fixed
 
+- CI workflow was unparseable: a committed merge-conflict marker in
+  `.github/workflows/ci.yml` meant GitHub Actions could not run it. Resolved
+  and validated as YAML.
 - `aurivo-cli wav info` could panic with a division by zero on a
   malformed WAV whose `fmt` chunk declares fewer than 8 bits per sample;
   frame count now falls back to 0.
@@ -72,6 +75,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Contributor project files: pull-request template, bug-report and
+  feature-request issue forms, Dependabot configuration and a code of
+  conduct.
 - **Refresh devices** button in the transport panel; the device list no
   longer needs an app restart after plugging hardware in. Device enumeration
   errors are shown as toasts, and saving a recording confirms with a toast.
