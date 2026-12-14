@@ -15,7 +15,8 @@ exclusively claimed by another application.
 
 ## The sidebar
 
-- **Transport** — start/stop, device selection, input gain, level, peak,
+- **Transport** — start/stop, device selection (with **Refresh devices**),
+  input gain, level, peak,
   latency and clip flag.
 - **Spectrum** — live FFT with a logarithmic frequency axis; the red line is
   peak hold.

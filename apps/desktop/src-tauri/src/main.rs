@@ -623,22 +623,22 @@ fn midi_disconnect(midi: State<'_, MidiState>) {
 
 #[tauri::command]
 fn handle_midi(state: State<'_, Mutex<AudioEngine>>, bytes: Vec<u8>) {
-    state.lock().unwrap().handle_midi(&bytes);
+    lock_engine(&state).handle_midi(&bytes);
 }
 
 #[tauri::command]
 fn midi_learn(state: State<'_, Mutex<AudioEngine>>, target: String) -> bool {
-    state.lock().unwrap().midi_learn(&target)
+    lock_engine(&state).midi_learn(&target)
 }
 
 #[tauri::command]
 fn midi_cancel_learn(state: State<'_, Mutex<AudioEngine>>) -> bool {
-    state.lock().unwrap().midi_cancel_learn()
+    lock_engine(&state).midi_cancel_learn()
 }
 
 #[tauri::command]
 fn midi_tempo(state: State<'_, Mutex<AudioEngine>>) -> f32 {
-    state.lock().unwrap().midi_tempo()
+    lock_engine(&state).midi_tempo()
 }
 
 fn main() {
