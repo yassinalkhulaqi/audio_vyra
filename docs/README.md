@@ -5,11 +5,13 @@
 - `CONTRIBUTING.md` — branch, commit and PR workflow.
 - `CHANGELOG.md` — user-visible changes.
 - `docs/ARCHITECTURE.md` — process model, audio path, state and persistence.
+- `docs/BUILDING.md` — build the app and installers from source.
 - `docs/AUDIO-QUALITY.md` — latency, smoothing, limiter and artefact notes.
 - `docs/CLI.md` — diagnostic CLI commands.
 - `docs/DEVELOPMENT.md` — platform setup and debugging workflow.
 - `docs/FAQ.md` — common questions and answers.
-- `docs/INSTALLING.md` — platform install steps and download verification.
+- `docs/INSTALLATION.md` — platform install steps and download verification.
+- `docs/PLATFORM_SUPPORT.md` — supported platforms, architectures and signing status.
 - `docs/GLOSSARY.md` — terminology used in code and UI.
 - `docs/IMPROVEMENT-PLAN.md` — original improvement plan (historical).
 - `docs/PERFORMANCE.md` — callback budget and instrumentation.

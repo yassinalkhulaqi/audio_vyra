@@ -1,5 +1,8 @@
 name: Release
 
+# Build installers for every supported platform and publish them as a GitHub
+# release when a version tag (v*.*.*) is pushed. A manual run builds the
+# installers without publishing.
 on:
   push:
     tags:
@@ -9,59 +12,178 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev \
+            libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev
+      - name: Check tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          config=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [ "$tag" != "$config" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json version $config"
+            exit 1
+          fi
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+
   build:
+    name: build (${{ matrix.name }})
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            args: ''
-          - os: macos-latest
-            args: ''
-          - os: ubuntu-latest
-            args: ''
+          - name: linux-x64
+            os: ubuntu-22.04
+            bundles: deb,rpm,appimage
+          - name: windows-x64
+            os: windows-latest
+            bundles: nsis,msi
+          - name: macos-arm64
+            os: macos-14
+            bundles: app,dmg
+          - name: macos-x64
+            os: macos-13
+            bundles: app,dmg
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install Linux audio/webkit dependencies
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.name }}
+      - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev \
+            libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev rpm
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
-      - name: Build release bundles
-        run: cargo tauri build
-      - name: Collect Windows artifacts
-        if: runner.os == 'Windows'
-        run: |
-          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          Copy-Item "target\release\aurivo-desktop.exe" artifacts\
-          Get-ChildItem "target\release\bundle" -Recurse -File -ErrorAction SilentlyContinue | Copy-Item -Destination artifacts\
-      - name: Collect macOS artifacts
-        if: runner.os == 'macOS'
-        run: |
-          mkdir -p artifacts
-          cp -R target/release/bundle/* artifacts/ 2>/dev/null || true
-      - name: Collect Linux artifacts
+      - name: Build installers
+        run: cargo tauri build --bundles ${{ matrix.bundles }}
+      - name: Validate Linux artifacts
         if: runner.os == 'Linux'
         run: |
-          mkdir -p artifacts
-          cp -R target/release/bundle/* artifacts/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v7
+          set -euo pipefail
+          files=$(find target/release/bundle -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \))
+          [ -n "$files" ] || { echo "::error::no Linux bundles were produced"; exit 1; }
+          for f in $files; do
+            [ -s "$f" ] || { echo "::error::$f is empty"; exit 1; }
+            echo "ok: $f"
+          done
+      - name: Validate Windows artifacts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem target/release/bundle -Recurse -File -Include *.exe,*.msi
+          if (-not $files) { throw "no Windows installers were produced" }
+          foreach ($f in $files) {
+            if ($f.Length -le 0) { throw "empty artifact: $($f.Name)" }
+            Write-Host "ok: $($f.FullName)"
+          }
+      - name: Validate macOS artifacts
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          files=$(find target/release/bundle -type f -name '*.dmg')
+          [ -n "$files" ] || { echo "::error::no macOS dmg was produced"; exit 1; }
+          for f in $files; do
+            [ -s "$f" ] || { echo "::error::$f is empty"; exit 1; }
+            echo "ok: $f"
+          done
+      - name: Upload installers
+        uses: actions/upload-artifact@v7
         with:
-          name: aurivo-${{ runner.os }}
-          path: artifacts
+          name: aurivo-${{ matrix.name }}
+          if-no-files-found: error
+          path: target/release/bundle
 
   publish:
+    name: publish
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          path: dist-artifacts
-      - name: Create release
+          path: dist
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          find dist -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.deb' \
+            -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) \
+            -exec cp -v {} release/ \;
+          cd release
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist-artifacts/**/*
+          name: AURIVO ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
           generate_release_notes: true
+          append_body: true
+          body: |
+            ## Downloads
+
+            | Platform | File |
+            |----------|------|
+            | Windows 10/11 (x64) | `AURIVO_*_x64-setup.exe` (NSIS) or `*.msi` |
+            | Linux (x64) | `*.deb`, `*.rpm` or `*.AppImage` |
+            | macOS (Apple Silicon / Intel) | `*.dmg` |
+
+            Verify downloads with `SHA256SUMS.txt`:
+
+            ```bash
+            sha256sum -c SHA256SUMS.txt
+            ```
+
+            ## Installation
+
+            See [docs/INSTALLATION.md](../docs/INSTALLATION.md). The AppImage
+            needs no installation; the `.deb`/`.rpm` packages pull in their
+            runtime dependencies; the Windows installer needs no developer
+            tools and handles WebView2.
+
+            ## Known limitations
+
+            - Builds are **unsigned** unless signing secrets are configured;
+              Windows SmartScreen and macOS Gatekeeper may warn.
+            - Live audio requires a microphone and output device; hardware
+              support is not covered by automated tests.
+            - See [docs/PLATFORM_SUPPORT.md](../docs/PLATFORM_SUPPORT.md).
+
+            ## Supported platforms
+
+            Windows 10/11 x64, Ubuntu 22.04+/Debian 12+/Fedora 38+ x64,
+            macOS 10.15+ on Apple Silicon and Intel.
+          files: release/*

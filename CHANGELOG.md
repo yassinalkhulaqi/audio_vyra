@@ -84,6 +84,13 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Production release pipeline (`.github/workflows/release.yml`): verify job
+  (tag/version match, fmt, clippy, tests), a build matrix for Linux x64,
+  Windows x64 and macOS arm64/x64, per-platform artifact validation, a
+  SHA-256 manifest and tag-gated GitHub release publishing with install
+  notes. Manual dispatch builds without publishing.
+- `docs/BUILDING.md` (build and package from source) and
+  `docs/PLATFORM_SUPPORT.md` (platforms, architectures, signing status).
 - Soak tests: the full 12-stage chain for 60 seconds of audio (finite,
   bounded output) and 10 seconds of hostile full-scale input.
 - Measured DSP baseline in `docs/PERFORMANCE.md` (full chain 148.5 ns/sample
@@ -156,6 +163,11 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Changed
 
+- Tauri bundle targets now include RPM and AppImage alongside deb, msi,
+  nsis, app and dmg.
+- `docs/INSTALLING.md` became `docs/INSTALLATION.md`, expanded with
+  per-platform install, uninstall, checksum and troubleshooting sections; the
+  README gained a Download and install section.
 - Application icon redrawn as a waveform mark on a rounded tile
   (`scripts/generate-icons.mjs`) and `icon.ico` now carries real
   16/32/48/256 px PNG entries instead of a single 16 px image.

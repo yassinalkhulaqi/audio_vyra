@@ -102,10 +102,12 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 ## Packaging & release
 
-17. **Installer packaging** — verify `msi`/`nsis`, `dmg`, `deb` artifacts;
-    fix `NSIS installMode` (in-flight); icons/artwork; `docs/INSTALLING.md`.
+17. **Installer packaging** — Linux `deb`/`rpm`/AppImage verified locally
+    (install + launch + uninstall smoke test); Windows `msi`/`nsis` and macOS
+    `dmg` are produced by the release workflow and still need a first real CI
+    run. See `docs/INSTALLATION.md` and `docs/PLATFORM_SUPPORT.md`.
 18. **Code signing + notarization**; update channel; `docs/RELEASING.md`.
-19. **License** — `docs/license` adds MIT; confirm attribution needs.
+19. ~~**License**~~ — MIT added (`LICENSE`, `license` on every crate).
 
 ## Explicitly out of scope for now
 

@@ -33,7 +33,7 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "targets": ["msi", "nsis", "deb", "app", "dmg"],
+    "targets": ["msi", "nsis", "deb", "rpm", "appimage", "app", "dmg"],
     "windows": {
       "nsis": { "installMode": "currentUser" },
       "wix": { "language": "en-US" }
