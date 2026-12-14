@@ -72,6 +72,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- **Refresh devices** button in the transport panel; the device list no
+  longer needs an app restart after plugging hardware in. Device enumeration
+  errors are shown as toasts, and saving a recording confirms with a toast.
 - Parameter descriptor registry (`aurivo_audio_engine::params`) that
   sanitises untrusted state and is exposed through `parameter_schema`.
 - Workspace-shared metadata, lints (`unsafe_code` forbidden) and a thin-LTO
