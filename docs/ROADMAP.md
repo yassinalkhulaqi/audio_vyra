@@ -103,7 +103,7 @@ These roadmap items are **done on `main`**; do not re-open them:
 ## Packaging & release
 
 17. **Installer packaging** — verify `msi`/`nsis`, `dmg`, `deb` artifacts;
-    fix `NSIS installMode` (in-flight); icons/artwork; `docs/INSTALLING.md`.
+    fix `NSIS installMode` (in-flight); icons/artwork; `docs/INSTALLATION.md`.
 18. **Code signing + notarization**; update channel; `docs/RELEASING.md`.
 19. **License** — `docs/license` adds MIT; confirm attribution needs.
 

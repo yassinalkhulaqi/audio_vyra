@@ -36,9 +36,41 @@ The codebase is a Rust workspace with a **pure-DSP core**, a **real-time-safe
 audio engine** and a **thin desktop shell**. It runs on Windows, macOS and Linux
 wherever `cpal` and Tauri 2 are supported.
 
+## Download and install
+
+<p>
+  <img src="https://img.shields.io/badge/Windows-10%2F11%20x64-0078D4?logo=windows&logoColor=white" alt="Windows 10/11 x64" />
+  <img src="https://img.shields.io/badge/macOS-10.15%2B%20arm64%20%7C%20x64-000000?logo=apple&logoColor=white" alt="macOS arm64 and x64" />
+  <img src="https://img.shields.io/badge/Linux-Ubuntu%2022.04%2B%20x64-FCC624?logo=linux&logoColor=black" alt="Linux x64" />
+</p>
+
+Download the installer for your platform from the
+[Releases](https://github.com/yassinalkhulaqi/audio_vyra/releases) page. No Rust,
+Cargo, Node.js or developer tools are needed to install or run AURIVO.
+
+| Platform | Installer | How to install |
+|----------|-----------|----------------|
+| Windows 10/11 (x64) | `AURIVO_<version>_x64-setup.exe` (NSIS) or `.msi` | Run the installer and launch AURIVO from the Start menu |
+| Linux (x64) | `AURIVO_<version>_amd64.AppImage`, `.deb` or `.rpm` | Run the AppImage, or `sudo apt install ./AURIVO_*.deb` |
+| macOS 10.15+ (arm64 / x64) | `AURIVO_<version>_<arch>.dmg` | Open the DMG and drag AURIVO.app into Applications |
+
+Requirements: Windows 10/11 with WebView2, macOS 10.15+, or a modern Linux
+desktop with WebKitGTK 4.1 (the AppImage is self-contained), plus a microphone
+and an output device for live processing.
+
+> The first official release has not been published yet. Until it is, build
+> from source - see [Quick start](#quick-start) and
+> [`docs/BUILDING.md`](docs/BUILDING.md).
+
+Verify downloads against the `SHA256SUMS.txt` attached to every release
+(`sha256sum -c SHA256SUMS.txt`), and see
+[`docs/INSTALLATION.md`](docs/INSTALLATION.md) for detailed instructions,
+uninstall steps and troubleshooting.
+
 <details>
 <summary><strong>Contents</strong></summary>
 
+- [Download and install](#download-and-install)
 - [Why AURIVO?](#why-aurivo)
 - [Features](#features)
 - [Quick start](#quick-start)
@@ -270,7 +302,9 @@ More answers in [`docs/FAQ.md`](docs/FAQ.md); report problems via
 | Guide | Contents |
 |-------|----------|
 | [Quick start](docs/QUICK-START.md) | First run, device setup, common workflows |
-| [Installing](docs/INSTALLING.md) | Platform prerequisites and packaging |
+| [Installation](docs/INSTALLATION.md) | Installers per platform, uninstall, troubleshooting |
+| [Building](docs/BUILDING.md) | Build and package from source |
+| [Platform support](docs/PLATFORM_SUPPORT.md) | Supported platforms, architectures, signing status |
 | [User guide](docs/USER-GUIDE.md) | Every control and effect explained |
 | [Architecture](docs/ARCHITECTURE.md) | Streams, chain, buffers, parameter flow |
 | [Audio quality](docs/AUDIO-QUALITY.md) | Latency, resampling, denormals, clipping |

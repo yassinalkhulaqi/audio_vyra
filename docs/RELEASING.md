@@ -49,9 +49,9 @@ Installer icons are generated from a deterministic source script:
 node scripts/generate-icons.mjs
 ```
 
-Replace the generated images with real artwork before a public release. The
-script is only a placeholder generator so the bundle configuration is valid in
-CI.
+It writes the PNG sizes, the multi-size Windows `.ico` and the Tauri icon inputs
+under `apps/desktop/src-tauri/icons/`. Commit the regenerated files after
+changing the design.
 
 ## Tagging
 
@@ -60,8 +60,27 @@ git tag -a v0.1.0 -m "AURIVO 0.1.0"
 git push origin v0.1.0
 ```
 
-The `Release` workflow builds Windows, macOS and Linux bundles, uploads them as
-workflow artifacts, and creates a draft GitHub release with generated notes.
+The `Release` workflow (`.github/workflows/release.yml`):
+
+1. **verify** - checks out the tag, rejects a tag that does not match the
+   `tauri.conf.json` version, then runs format, clippy and the workspace tests;
+2. **build** - a matrix over Linux x64 (`ubuntu-22.04`), Windows x64,
+   macOS arm64 (`macos-14`) and macOS x64 (`macos-13`): installs platform
+   dependencies, builds the installers with the Tauri CLI, validates that the
+   expected artifacts exist and are non-empty, and uploads them;
+3. **publish** - only for `v*.*.*` tags: collects the installers, writes
+   `SHA256SUMS.txt`, and creates the GitHub release with generated notes plus the
+   installation template.
+
+`workflow_dispatch` runs the verify and build jobs without publishing.
+
+## Bundle outputs
+
+| Platform | Output |
+|----------|--------|
+| Windows | `AURIVO_<version>_x64-setup.exe` (NSIS) and `AURIVO_<version>_x64_en-US.msi` |
+| macOS | `AURIVO.app` and `AURIVO_<version>_<arch>.dmg` |
+| Linux | `AURIVO_<version>_amd64.deb`, `AURIVO-<version>-1.x86_64.rpm`, `AURIVO_<version>_amd64.AppImage` |
 
 ## Bundle outputs
 
@@ -73,17 +92,25 @@ workflow artifacts, and creates a draft GitHub release with generated notes.
 
 ## Checksum manifest
 
-After collecting artifacts on each runner, generate a manifest so downloads can
-be verified independently:
+The publish job writes `SHA256SUMS.txt` next to the installers with one
+`sha256  filename` line per file. For a local artifact directory:
 
 ```bash
 node scripts/release-manifest.mjs artifacts
 ```
 
-The script writes `artifacts/SHA256SUMS.txt` with one `sha256  filename` line per
-file. Attach it to the draft release alongside the installers. On Linux and
-macOS, verify with `sha256sum -c SHA256SUMS.txt`; on Windows, compare the hash
-returned by `Get-FileHash <file> -Algorithm SHA256`.
+On Linux and macOS verify with `sha256sum -c SHA256SUMS.txt`; on Windows compare
+the hash returned by `Get-FileHash <file> -Algorithm SHA256`.
+
+## Signing
+
+Builds are unsigned until signing secrets are configured (see
+`docs/PLATFORM_SUPPORT.md`). Never describe an unsigned build as signed:
+
+- **Windows**: an Authenticode certificate and the corresponding Tauri
+  configuration for the NSIS/MSI installers.
+- **macOS**: a Developer ID certificate plus notarisation
+  (`APPLE_CERTIFICATE`, `APPLE_ID`, `APPLE_TEAM_ID`, ...).
 
 ## After publishing
 
