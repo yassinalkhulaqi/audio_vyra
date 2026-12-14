@@ -23,7 +23,7 @@ jobs:
             args: ''
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux audio/webkit dependencies
         if: runner.os == 'Linux'
@@ -48,7 +48,7 @@ jobs:
         run: |
           mkdir -p artifacts
           cp -R target/release/bundle/* artifacts/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aurivo-${{ runner.os }}
           path: artifacts
@@ -57,7 +57,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist-artifacts
       - name: Create release
