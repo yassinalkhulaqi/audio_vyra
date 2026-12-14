@@ -26,6 +26,15 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 - Skip link text was the browser-default blue on the dark panel (contrast
   1.9:1, fails WCAG AA); it now uses the panel text color.
+- CI workflow was unparseable: a committed merge-conflict marker in
+  `.github/workflows/ci.yml` meant GitHub Actions could not run it. Resolved
+  and validated as YAML.
+- `aurivo-cli wav info` could panic with a division by zero on a
+  malformed WAV whose `fmt` chunk declares fewer than 8 bits per sample;
+  frame count now falls back to 0.
+- The MIDI Tauri commands (`handle_midi`, `midi_learn`, `midi_cancel_learn`,
+  `midi_tempo`) no longer panic when the engine mutex is poisoned; they use
+  the shared poison-safe lock.
 - Linux packaging: `bundle.category` was `AudioVideo`, which the Tauri 2
   bundler rejects (`invalid category`); use `Music`. The `deb` bundle now
   builds locally (`AURIVO_0.1.0_amd64.deb`, 2.8 MiB, installs
@@ -81,6 +90,12 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
   at 48 kHz on a 4-vCPU VM, ~0.7% of one core).
 - The recorder buffer is preallocated when recording starts and `push` never
   allocates; recording stops at capacity and counts dropped samples.
+- Contributor project files: pull-request template, bug-report and
+  feature-request issue forms, Dependabot configuration and a code of
+  conduct.
+- **Refresh devices** button in the transport panel; the device list no
+  longer needs an app restart after plugging hardware in. Device enumeration
+  errors are shown as toasts, and saving a recording confirms with a toast.
 - Parameter descriptor registry (`aurivo_audio_engine::params`) that
   sanitises untrusted state and is exposed through `parameter_schema`.
 - Workspace-shared metadata, lints (`unsafe_code` forbidden) and a thin-LTO

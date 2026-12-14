@@ -43,6 +43,10 @@ function boot() {
       fill(isel, ins);
       fill(osel, outs);
     };
+    document.getElementById('dev_refresh').onclick = async () => {
+      try { await refreshDevices(); toast('Devices refreshed', 'ok'); }
+      catch(e) { toast('Device refresh failed: ' + errorText(e)); }
+    };
     document.getElementById('start').onclick = async () => {
       const input = document.getElementById('input').value || null;
       const output = document.getElementById('output').value || null;
@@ -697,7 +701,7 @@ function boot() {
     };
     refreshBindings();
     refreshAutomation();
-    refreshDevices();
+    refreshDevices().catch((e) => toast('Device list failed: ' + errorText(e)));
     loadEq();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -102,28 +102,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-<<<<<<< HEAD
-        with:
-          components: clippy
-      - name: Check desktop crate
-        run: cargo check -p aurivo-desktop --all-targets
-      - name: Test desktop crate
-        run: cargo test -p aurivo-desktop
-
-  desktop-macos:
-    name: desktop (macos)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - name: Check desktop crate
-        run: cargo check -p aurivo-desktop --all-targets
-      - name: Test desktop crate
-        run: cargo test -p aurivo-desktop
-=======
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
->>>>>>> origin/feature/ci-full-matrix
