@@ -48,7 +48,7 @@ jobs:
         run: |
           mkdir -p artifacts
           cp -R target/release/bundle/* artifacts/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: aurivo-${{ runner.os }}
           path: artifacts
