@@ -5,12 +5,21 @@ use std::fs::File;
 use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
 
+/// Default maximum recording length in seconds. The callback buffer is
+/// preallocated for this much audio so the real-time callback never allocates;
+/// recording stops (and counts dropped samples) beyond it.
+pub const DEFAULT_MAX_RECORD_SECONDS: u32 = 300;
+
 #[derive(Debug)]
 pub struct RecorderState {
     pub recording: bool,
     pub samples: Vec<f32>,
     pub sample_rate: u32,
     pub channels: u16,
+    /// Preallocated capacity in samples. `push` never grows past it.
+    pub capacity: usize,
+    /// Samples dropped because the preallocated buffer was full.
+    pub dropped: u64,
 }
 
 impl RecorderState {
@@ -20,11 +29,20 @@ impl RecorderState {
             samples: Vec::new(),
             sample_rate,
             channels,
+            capacity: sample_rate as usize * DEFAULT_MAX_RECORD_SECONDS as usize,
+            dropped: 0,
         }
     }
 
+    /// Begin a take. Reserves the whole buffer up front - this runs on the UI
+    /// thread, never in the audio callback - so [`Self::push`] cannot allocate.
     pub fn start(&mut self) {
         self.samples.clear();
+        self.dropped = 0;
+        if self.samples.capacity() < self.capacity {
+            self.samples
+                .reserve_exact(self.capacity - self.samples.capacity());
+        }
         self.recording = true;
     }
 
@@ -32,9 +50,19 @@ impl RecorderState {
         self.recording = false;
     }
 
+    /// Append a callback block without ever allocating. When the preallocated
+    /// buffer is full, recording stops and the remainder is counted in
+    /// [`Self::dropped`].
     pub fn push(&mut self, block: &[f32]) {
-        if self.recording {
-            self.samples.extend_from_slice(block);
+        if !self.recording {
+            return;
+        }
+        let remaining = self.capacity.saturating_sub(self.samples.len());
+        let take = block.len().min(remaining);
+        self.samples.extend_from_slice(&block[..take]);
+        if take < block.len() {
+            self.dropped += (block.len() - take) as u64;
+            self.recording = false;
         }
     }
 }

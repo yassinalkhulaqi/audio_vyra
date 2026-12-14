@@ -18,21 +18,49 @@ The input callback performs, in order:
 The output callback pops mono samples, optionally resamples, expands to the
 output channel count, and applies gain/mute.
 
-Allocating in a callback is forbidden, but this is not yet fully enforced.
-Known gaps: callback scratch buffers can resize once when a block exceeds the
-initial allocation, the resampler's pending buffer is a growing `Vec`, and the
-recorder buffer grows while recording. `docs/ROADMAP.md` tracks their removal.
+The callback is allocation-free by construction:
+
+- scratch buffers are preallocated at stream start and oversized blocks are
+  processed in chunks,
+- the resampler's pending buffer is bounded and drops (and counts) samples
+  rather than growing,
+- the recorder buffer is preallocated when recording starts; recording stops
+  at its capacity and counts dropped samples instead of allocating.
+
+Every shared parameter is read through `try_lock`, so contention skips a stage
+instead of blocking the callback.
 
 ## What is expensive
 
 | Operation | Relative cost | Notes |
 |-----------|---------------|-------|
+| Distortion | high | waveshaper + tone filter + bitcrush per sample |
+| Granular pitch | high | window math and two grain reads |
 | Reverb | high | 8 combs + 4 allpasses per sample |
-| Parametric EQ | high | five biquads per sample |
-| Granular pitch | medium | window math and two grain reads |
+| Modulation | medium | interpolated delay line per sample |
+| Compressor | medium | envelope follower with `powf` |
+| Parametric EQ | medium | five biquads per sample |
 | FFT | medium | 1024-point FFT once per 1024 samples |
-| Gain, gate, compressor | low | a few multiplies and one `powf` per block |
-| Limiter | low | envelope follower and clamp |
+| Gain, gate, limiter | low | a few multiplies and one clamp |
+
+## Measured baseline
+
+`cargo bench -p aurivo-dsp` on 128-sample blocks, release build, measured on
+2026-12-13 (Ubuntu 24.04, x86_64, 4-vCPU shared VM, Rust 1.100.1):
+
+| Processor | ns/sample | Processor | ns/sample |
+|-----------|-----------|-----------|-----------|
+| gain | 0.3 | modulation | 16.6 |
+| delay | 3.7 | compressor | 16.6 |
+| gate | 5.7 | reverb | 19.7 |
+| highpass | 6.3 | pitch | 24.9 |
+| limiter | 6.7 | distortion | 26.7 |
+| eq | 7.9 | **full 12-stage chain** | **148.5** |
+
+At 48 kHz the full chain costs about 7.1 ms of CPU per second of audio
+(~0.7% of one core) on this machine. These are wall-clock numbers from a shared
+VM, not statistically rigorous criterion measurements; treat them as an
+order-of-magnitude baseline and re-run on your own hardware.
 
 ## Instrumentation
 
