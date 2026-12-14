@@ -17,6 +17,12 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Fixed
 
+- `aurivo-cli wav info` could panic with a division by zero on a
+  malformed WAV whose `fmt` chunk declares fewer than 8 bits per sample;
+  frame count now falls back to 0.
+- The MIDI Tauri commands (`handle_midi`, `midi_learn`, `midi_cancel_learn`,
+  `midi_tempo`) no longer panic when the engine mutex is poisoned; they use
+  the shared poison-safe lock.
 - Linux packaging: `bundle.category` was `AudioVideo`, which the Tauri 2
   bundler rejects (`invalid category`); use `Music`. The `deb` bundle now
   builds locally (`AURIVO_0.1.0_amd64.deb`, 2.8 MiB, installs

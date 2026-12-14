@@ -55,7 +55,7 @@ pub fn read_header(path: &str) -> Result<WavHeader, String> {
 
 pub fn describe(path: &str) -> Result<String, String> {
     let header = read_header(path)?;
-    let frames = if header.channels > 0 && header.bits_per_sample > 0 {
+    let frames = if header.channels > 0 && header.bits_per_sample >= 8 {
         header.data_bytes / (header.channels as u32 * (header.bits_per_sample / 8) as u32)
     } else {
         0
@@ -80,6 +80,31 @@ pub fn describe(path: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sub_byte_sample_width_does_not_panic() {
+        let path =
+            std::env::temp_dir().join(format!("aurivo-cli-bits4-{}.wav", std::process::id()));
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&36u32.to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&48000u32.to_le_bytes());
+        bytes.extend_from_slice(&96000u32.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&4u16.to_le_bytes()); // 4 bits per sample
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&4u32.to_le_bytes());
+        bytes.extend_from_slice(&[0, 0, 0, 0]);
+        fs::write(&path, bytes).unwrap();
+        let text = describe(&path.to_string_lossy()).unwrap();
+        assert!(text.contains("Frames"));
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn reads_engine_wav_header() {
