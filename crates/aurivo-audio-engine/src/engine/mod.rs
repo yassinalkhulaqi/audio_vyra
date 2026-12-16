@@ -8,7 +8,10 @@ mod state_ops;
 mod streams;
 mod telemetry;
 
-use crate::audio_path::{adapt_playback, mono_ring_capacity, prepare_output_frames, StreamFormat};
+use crate::audio_path::{
+    adapt_playback, input_frames_for_output, mono_ring_capacity, prepare_output_frames,
+    StreamFormat,
+};
 use crate::chain::EffectChain;
 use crate::channels::{downmix_into, StereoWidener};
 use crate::control::{ControlBinding, ControlMap, ControlMessage};

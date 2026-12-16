@@ -53,6 +53,36 @@ fn multiple_targets_are_independent() {
 }
 
 #[test]
+fn duplicate_routes_are_rejected_without_recapturing_the_base() {
+    let engine = AudioEngine::new();
+    engine.set_input_gain_db(1.0);
+    assert!(engine.add_automation("gain_db", 0, 1.0, 6.0));
+    engine.tick_automation(0.25);
+    assert_ne!(engine.state().input_gain_db, 1.0);
+    assert!(!engine.add_automation("gain_db", 0, 1.0, 6.0));
+    assert_eq!(engine.automation_routes().len(), 1);
+    engine.clear_automation();
+    assert!((engine.state().input_gain_db - 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn removing_a_route_restores_its_base_and_drops_the_bookkeeping() {
+    let engine = AudioEngine::new();
+    engine.set_input_gain_db(3.0);
+    assert!(engine.add_automation("gain_db", 1, 1.0, 6.0));
+    engine.tick_automation(0.5);
+    assert_ne!(engine.state().input_gain_db, 3.0);
+    assert!(engine.remove_automation("gain_db"));
+    assert!(!engine.remove_automation("gain_db"));
+    assert!((engine.state().input_gain_db - 3.0).abs() < 1e-3);
+
+    engine.set_input_gain_db(4.0);
+    assert!(engine.add_automation("gain_db", 1, 1.0, 6.0));
+    engine.clear_automation();
+    assert!((engine.state().input_gain_db - 4.0).abs() < 1e-3);
+}
+
+#[test]
 fn zero_and_negative_time_are_safe() {
     let engine = AudioEngine::new();
     engine.add_automation("pitch", 0, 1.0, 12.0);

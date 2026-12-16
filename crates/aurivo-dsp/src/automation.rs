@@ -52,7 +52,11 @@ impl Lfo {
     pub fn new(shape: LfoShape, rate_hz: f32, depth: f32) -> Self {
         Self {
             shape,
-            rate_hz: rate_hz.clamp(0.01, 40.0),
+            rate_hz: if rate_hz.is_finite() {
+                rate_hz.clamp(0.01, 40.0)
+            } else {
+                1.0
+            },
             depth: if depth.is_finite() {
                 depth.max(0.0)
             } else {
@@ -104,7 +108,9 @@ impl Lfo {
         };
     }
     pub fn set_phase(&mut self, phase: f32) {
-        self.phase = phase.rem_euclid(1.0);
+        if phase.is_finite() {
+            self.phase = phase.rem_euclid(1.0);
+        }
     }
     pub fn reset(&mut self) {
         self.phase = 0.0;
@@ -290,10 +296,15 @@ impl AutomationBank {
         }
     }
 
-    pub fn add(&mut self, route: AutomationRoute) {
-        if self.routes.len() < 16 {
-            self.routes.push(route);
+    /// Add a route. Returns `false` when the bank is full or a route for the
+    /// same target already exists (one route per target keeps the base value
+    /// bookkeeping unambiguous).
+    pub fn add(&mut self, route: AutomationRoute) -> bool {
+        if self.routes.len() >= 16 || self.routes.iter().any(|r| r.target == route.target) {
+            return false;
         }
+        self.routes.push(route);
+        true
     }
 
     pub fn remove(&mut self, target: &str) -> bool {
@@ -444,6 +455,22 @@ mod tests {
     }
 
     #[test]
+    fn bank_rejects_duplicate_targets() {
+        let mut bank = AutomationBank::new();
+        assert!(bank.add(AutomationRoute::new("gain_db", LfoShape::Sine, 1.0, 0.5)));
+        assert!(!bank.add(AutomationRoute::new(
+            "gain_db",
+            LfoShape::Triangle,
+            2.0,
+            0.2
+        )));
+        assert_eq!(bank.len(), 1);
+        assert_eq!(bank.routes()[0].lfo.shape(), LfoShape::Sine);
+        assert!(bank.remove("gain_db"));
+        assert!(bank.add(AutomationRoute::new("gain_db", LfoShape::Sine, 1.0, 0.5)));
+    }
+
+    #[test]
     fn disabled_routes_return_zero() {
         let mut bank = AutomationBank::new();
         bank.add(AutomationRoute::new("gain_db", LfoShape::Sine, 1.0, 1.0));
@@ -451,6 +478,23 @@ mod tests {
         let samples = bank.sample_all(0.1);
         assert_eq!(samples[0].1, 0.0);
         assert_eq!(bank.offset_for("gain_db"), 0.0);
+    }
+
+    #[test]
+    fn hostile_rate_and_phase_stay_bounded() {
+        let mut lfo = Lfo::new(LfoShape::Sine, f32::NAN, 1.0);
+        assert!(lfo.rate().is_finite());
+        assert!((0.01..=40.0).contains(&lfo.rate()));
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            lfo.set_phase(bad);
+            assert!(lfo.phase().is_finite());
+            assert!((0.0..1.0).contains(&lfo.phase()));
+        }
+        for _ in 0..1000 {
+            let value = lfo.next(0.01);
+            assert!(value.is_finite());
+            assert!(value.abs() <= 1.0);
+        }
     }
 
     #[test]

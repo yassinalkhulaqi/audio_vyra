@@ -31,8 +31,8 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Automation** — tempo-synced automation with musical divisions; shared BPM;
   free-running LFOs (shape/rate/depth); automation v2. *(partial #14; see below)*
 - **MIDI** — transport-agnostic parser (running status, sysex skip, realtime),
-  control routing, **MIDI learn**, **tap-tempo**, transport events. *(partial
-  #10; real device input still open)*
+  control routing, **MIDI learn**, **tap-tempo**, transport events, and real
+  `midir` device input bridged to the engine (`midi_input.rs`). *(was #10)*
 - **Benchmarks** — dependency-free DSP microbenchmark; CI compiles benches.
   *(partial #16; `criterion` still open)*
 - **Fuzz tests** — deterministic fuzz over arbitrary parameter bit patterns,
@@ -43,19 +43,22 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Accessibility** — accessible markup, focus order, reduced-motion,
   `docs/` accessibility notes; `feature/ui-v3-accessibility-i18n`. *(partial #19;
   formal audit still open)*
-
-## In flight (focused branches; not yet on `main`)
-
-- `docs/best-readme` / `docs/license` / `test/integration-merge` — README
-  rewrite, MIT license and the integration branch that combines them.
-- `fix/config-migration` — versioned config envelope + legacy migration. *(was #4)*
-- `feature/preset-collision-policy` — no silent overwrite; explicit
-  `overwrite`. *(was #5)*
-- `feature/lookahead-limiter` — optional true brick-wall look-ahead on the
-  final `limiter` stage (name/12-stage order unchanged). *(was #9)*
-- `feature/ci-full-matrix` — full workspace gate on 3 OSes. *(was #1)*
-- `feature/real-midi-input` — real `midir` device input + Tauri event bridge.
+- **Config migration** — versioned config envelope + legacy migration, with
+  corrupt files quarantined. *(was #4)*
+- **Preset collision policy** — no silent overwrite; explicit `overwrite`.
+  *(was #5)*
+- **Look-ahead limiter** — optional true brick-wall look-ahead on the final
+  `limiter` stage; the default stays zero-latency. *(was #9)*
+- **CI matrix** — full workspace gate on Windows, macOS and Linux. *(was #1)*
+- **Real MIDI input** — `midir` device input + Tauri event bridge.
   *(completes #10)*
+- **README rewrite and MIT license** — `LICENSE` plus `license = "MIT"` on
+  every crate.
+
+## In flight
+
+Nothing: every branch from the previous roadmap pass is now merged into
+`main`.
 
 ## High value, low risk
 
@@ -84,7 +87,8 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 ## Features
 
-10. **Real MIDI input** — see in-flight `feature/real-midi-input`.
+10. ~~**Real MIDI input**~~ - done: `midir` device input is bridged to the
+    engine.
 11. **Spectrum peak-hold settings** — configurable decay and log-frequency
     resolution.
 12. **Runtime-resizable history**, configurable undo depth.

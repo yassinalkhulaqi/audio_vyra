@@ -149,25 +149,38 @@ impl AudioEngine {
                     let frames = data.len() / channels;
                     let mut offset = 0;
                     while offset < frames {
-                        let n = (frames - offset).min(mono_in.len());
-                        let got = cons.pop_slice(&mut mono_in[..n]);
-                        let _ = buffered_samples.try_update(
-                            Ordering::Relaxed,
-                            Ordering::Relaxed,
-                            |v| Some(v.saturating_sub(got as u32)),
-                        );
-                        latency.report(buffered_samples.load(Ordering::Relaxed) as usize, out_sr);
+                        let (n, needed) =
+                            input_frames_for_output(frames - offset, sr, out_sr, mono_in.len());
+                        if n == 0 {
+                            let rest = &mut data[offset * channels..];
+                            underruns.fetch_add(rest.len() as u64, Ordering::Relaxed);
+                            rest.fill(0.0);
+                            break;
+                        }
                         let chunk = &mut data[offset * channels..(offset + n) * channels];
                         let written = match resampler.try_lock() {
-                            Ok(mut r) => prepare_output_frames(
-                                &mono_in[..got],
-                                &mut r,
-                                &mut [],
-                                &mut resampled,
-                                chunk,
-                                resample,
-                                out_ch,
-                            ),
+                            Ok(mut r) => {
+                                let to_pop = needed.saturating_sub(r.pending_len());
+                                let got = cons.pop_slice(&mut mono_in[..to_pop]);
+                                let _ = buffered_samples.try_update(
+                                    Ordering::Relaxed,
+                                    Ordering::Relaxed,
+                                    |v| Some(v.saturating_sub(got as u32)),
+                                );
+                                latency.report(
+                                    buffered_samples.load(Ordering::Relaxed) as usize,
+                                    sr,
+                                );
+                                prepare_output_frames(
+                                    &mono_in[..got],
+                                    &mut r,
+                                    &mut [],
+                                    &mut resampled,
+                                    chunk,
+                                    resample,
+                                    out_ch,
+                                )
+                            }
                             Err(_) => {
                                 rt_stats.bump_resampler();
                                 0
@@ -221,8 +234,7 @@ impl AudioEngine {
         self.channels = out_ch;
         self.input_channels = ch;
         if let Ok(mut rec) = self.recorder.lock() {
-            rec.sample_rate = sr;
-            rec.channels = 1;
+            rec.set_format(sr, 1);
         }
         Ok(())
     }

@@ -22,7 +22,7 @@ struct MidiState(Mutex<Option<midir::MidiInputConnection<()>>>);
 fn app_root(app: &AppHandle) -> PathBuf {
     app.path()
         .app_config_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
+        .unwrap_or_else(|_| paths::fallback_root())
 }
 
 fn config_path(app: &AppHandle) -> PathBuf {
@@ -38,6 +38,37 @@ fn lock_engine<'a>(state: &'a State<'_, Mutex<AudioEngine>>) -> MutexGuard<'a, A
     state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Run blocking work (device enumeration, stream setup, file I/O) on the
+/// runtime's blocking pool so the webview thread stays responsive.
+async fn run_blocking<T, F>(task: F) -> Result<T, CommandError>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| CommandError::Internal(format!("background task failed: {error}")))
+}
+
+/// Like [`run_blocking`], but locks the engine mutex *inside* the blocking
+/// closure. The std `MutexGuard` is created and dropped there, so it never
+/// crosses an await point.
+async fn run_engine<T, F>(app: &AppHandle, task: F) -> Result<T, CommandError>
+where
+    F: FnOnce(&AppHandle, &mut AudioEngine) -> T + Send + 'static,
+    T: Send + 'static,
+{
+    let app = app.clone();
+    run_blocking(move || {
+        let state = app.state::<Mutex<AudioEngine>>();
+        let mut engine = state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        task(&app, &mut engine)
+    })
+    .await
 }
 
 /// Resolve a user-supplied directory under the app directory.
@@ -165,21 +196,24 @@ fn preset_to_state(p: &Preset) -> AppState {
 }
 
 #[tauri::command]
-fn list_input_devices(state: State<'_, Mutex<AudioEngine>>) -> Vec<String> {
-    lock_engine(&state).list_input_devices()
+async fn list_input_devices(app: AppHandle) -> Result<Vec<String>, CommandError> {
+    run_engine(&app, |_, engine| engine.list_input_devices()).await
 }
 #[tauri::command]
-fn list_output_devices(state: State<'_, Mutex<AudioEngine>>) -> Vec<String> {
-    lock_engine(&state).list_output_devices()
+async fn list_output_devices(app: AppHandle) -> Result<Vec<String>, CommandError> {
+    run_engine(&app, |_, engine| engine.list_output_devices()).await
 }
 #[tauri::command]
-fn start_engine(
-    state: State<'_, Mutex<AudioEngine>>,
+async fn start_engine(
+    app: AppHandle,
     input: Option<String>,
     output: Option<String>,
 ) -> Result<(), CommandError> {
-    lock_engine(&state).start(input, output)?;
-    Ok(())
+    run_engine(&app, move |_, engine| {
+        engine.start(input, output)?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
 fn stop_engine(state: State<'_, Mutex<AudioEngine>>) {
@@ -196,6 +230,15 @@ fn levels(state: State<'_, Mutex<AudioEngine>>) -> LevelMeter {
 #[tauri::command]
 fn set_input_gain(state: State<'_, Mutex<AudioEngine>>, db: f32) {
     lock_engine(&state).set_input_gain_db(db)
+}
+#[tauri::command]
+fn get_input_gain(state: State<'_, Mutex<AudioEngine>>) -> f32 {
+    let db = lock_engine(&state).input_gain_db();
+    if db.is_finite() {
+        db
+    } else {
+        0.0
+    }
 }
 #[tauri::command]
 fn set_delay(
@@ -326,109 +369,123 @@ fn recorded_samples(state: State<'_, Mutex<AudioEngine>>) -> usize {
     lock_engine(&state).recorded_samples()
 }
 #[tauri::command]
-fn save_recording(
-    app: AppHandle,
-    state: State<'_, Mutex<AudioEngine>>,
-    path: String,
-) -> Result<(), CommandError> {
-    let root = app_root(&app);
-    let path = user_path(&app, &path)?;
-    if let Some(parent) = path.parent() {
-        if let Ok(relative) = parent.strip_prefix(&root) {
-            if !relative.as_os_str().is_empty() {
-                paths::ensure_dir(&root, &relative.to_string_lossy())?;
+async fn save_recording(app: AppHandle, path: String) -> Result<(), CommandError> {
+    run_engine(&app, move |app, engine| {
+        let root = app_root(app);
+        let path = user_path(app, &path)?;
+        if let Some(parent) = path.parent() {
+            if let Ok(relative) = parent.strip_prefix(&root) {
+                if !relative.as_os_str().is_empty() {
+                    paths::ensure_dir(&root, &relative.to_string_lossy())?;
+                }
             }
         }
-    }
-    lock_engine(&state).save_recording(&path.to_string_lossy())?;
-    Ok(())
+        engine.save_recording(&path.to_string_lossy())?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
-fn play_wav(
-    app: AppHandle,
-    state: State<'_, Mutex<AudioEngine>>,
-    path: String,
-) -> Result<(), CommandError> {
-    let path = user_path(&app, &path)?;
-    lock_engine(&state).play_wav(&path.to_string_lossy())?;
-    Ok(())
+async fn play_wav(app: AppHandle, path: String) -> Result<(), CommandError> {
+    run_engine(&app, move |app, engine| {
+        let path = user_path(app, &path)?;
+        engine.play_wav(&path.to_string_lossy())?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
 fn stop_playback(state: State<'_, Mutex<AudioEngine>>) {
     lock_engine(&state).stop_playback()
 }
 #[tauri::command]
-fn list_presets(app: AppHandle, dir: String) -> Result<Vec<String>, CommandError> {
-    Ok(presets::list(&user_dir(&app, &dir)?)?)
+async fn list_presets(app: AppHandle, dir: String) -> Result<Vec<String>, CommandError> {
+    run_blocking(move || Ok(presets::list(&user_dir(&app, &dir)?)?)).await?
 }
 #[tauri::command]
-fn save_preset(
+async fn save_preset(
     app: AppHandle,
     dir: String,
     preset: Preset,
     overwrite: Option<bool>,
 ) -> Result<(), CommandError> {
-    let problems = presets::validate(&preset);
-    if !problems.is_empty() {
-        return Err(CommandError::Invalid(format!(
-            "invalid preset: {}",
-            problems.join("; ")
-        )));
-    }
-    presets::save_with(&user_dir(&app, &dir)?, &preset, overwrite.unwrap_or(false))?;
-    Ok(())
+    run_blocking(move || {
+        let problems = presets::validate(&preset);
+        if !problems.is_empty() {
+            return Err(CommandError::Invalid(format!(
+                "invalid preset: {}",
+                problems.join("; ")
+            )));
+        }
+        presets::save_with(&user_dir(&app, &dir)?, &preset, overwrite.unwrap_or(false))?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
-fn install_factory_presets(app: AppHandle, dir: String) -> Result<Vec<String>, CommandError> {
-    Ok(presets::install_factory(&user_dir(&app, &dir)?)?)
+async fn install_factory_presets(
+    app: AppHandle,
+    dir: String,
+) -> Result<presets::FactoryInstallReport, CommandError> {
+    run_blocking(move || Ok(presets::install_factory(&user_dir(&app, &dir)?)?)).await?
 }
 #[tauri::command]
-fn export_presets(app: AppHandle, dir: String) -> Result<presets::PresetBundle, CommandError> {
-    Ok(presets::export_bundle(&user_dir(&app, &dir)?)?)
+async fn export_presets(app: AppHandle, dir: String) -> Result<presets::PresetBundle, CommandError> {
+    run_blocking(move || Ok(presets::export_bundle(&user_dir(&app, &dir)?)?)).await?
 }
 #[tauri::command]
-fn import_presets(
+async fn import_presets(
     app: AppHandle,
     dir: String,
     bundle: presets::PresetBundle,
     overwrite: bool,
 ) -> Result<usize, CommandError> {
-    Ok(presets::import_bundle(
-        &user_dir(&app, &dir)?,
-        &bundle,
-        overwrite,
-    )?)
+    run_blocking(move || Ok(presets::import_bundle(&user_dir(&app, &dir)?, &bundle, overwrite)?))
+        .await?
 }
 #[tauri::command]
-fn export_presets_to_file(app: AppHandle, dir: String, path: String) -> Result<(), CommandError> {
-    let dir = user_dir(&app, &dir)?;
-    let path = user_file_path(&app, &path)?;
-    let bundle = presets::export_bundle(&dir)?;
-    let text = serde_json::to_string_pretty(&bundle)?;
-    paths::atomic_write(&path, text.as_bytes())?;
-    Ok(())
+async fn export_presets_to_file(
+    app: AppHandle,
+    dir: String,
+    path: String,
+) -> Result<(), CommandError> {
+    run_blocking(move || {
+        let dir = user_dir(&app, &dir)?;
+        let path = user_file_path(&app, &path)?;
+        let bundle = presets::export_bundle(&dir)?;
+        let text = serde_json::to_string_pretty(&bundle)?;
+        paths::atomic_write(&path, text.as_bytes())?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
-fn import_presets_from_file(
+async fn import_presets_from_file(
     app: AppHandle,
     dir: String,
     path: String,
     overwrite: bool,
 ) -> Result<usize, CommandError> {
-    let dir = user_dir(&app, &dir)?;
-    let path = user_file_path(&app, &path)?;
-    let text = fs::read_to_string(path)?;
-    let bundle: presets::PresetBundle = serde_json::from_str(&text)?;
-    Ok(presets::import_bundle(&dir, &bundle, overwrite)?)
+    run_blocking(move || {
+        let dir = user_dir(&app, &dir)?;
+        let path = user_file_path(&app, &path)?;
+        let text = fs::read_to_string(path)?;
+        let bundle: presets::PresetBundle = serde_json::from_str(&text)?;
+        Ok(presets::import_bundle(&dir, &bundle, overwrite)?)
+    })
+    .await?
 }
 #[tauri::command]
-fn load_preset(app: AppHandle, dir: String, name: String) -> Result<Preset, CommandError> {
-    Ok(presets::load(&user_dir(&app, &dir)?, &name)?)
+async fn load_preset(app: AppHandle, dir: String, name: String) -> Result<Preset, CommandError> {
+    run_blocking(move || Ok(presets::load(&user_dir(&app, &dir)?, &name)?)).await?
 }
 #[tauri::command]
-fn delete_preset(app: AppHandle, dir: String, name: String) -> Result<(), CommandError> {
-    presets::delete(&user_dir(&app, &dir)?, &name)?;
-    Ok(())
+async fn delete_preset(app: AppHandle, dir: String, name: String) -> Result<(), CommandError> {
+    run_blocking(move || {
+        presets::delete(&user_dir(&app, &dir)?, &name)?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
 fn apply_preset(state: State<'_, Mutex<AudioEngine>>, preset: Preset) {
@@ -468,13 +525,16 @@ fn set_state(state: State<'_, Mutex<AudioEngine>>, new_state: AppState) {
     lock_engine(&state).apply_state(&new_state);
 }
 #[tauri::command]
-fn load_config(app: AppHandle) -> Result<Config, CommandError> {
-    Ok(config::load(config_path(&app))?)
+async fn load_config(app: AppHandle) -> Result<Config, CommandError> {
+    run_blocking(move || Ok(config::load(config_path(&app))?)).await?
 }
 #[tauri::command]
-fn save_config(app: AppHandle, cfg: Config) -> Result<(), CommandError> {
-    config::save(config_path(&app), &cfg)?;
-    Ok(())
+async fn save_config(app: AppHandle, cfg: Config) -> Result<(), CommandError> {
+    run_blocking(move || {
+        config::save(config_path(&app), &cfg)?;
+        Ok(())
+    })
+    .await?
 }
 #[tauri::command]
 fn stream_info(state: State<'_, Mutex<AudioEngine>>) -> (u32, u32, u16) {
@@ -646,7 +706,15 @@ fn main() {
         .manage(Mutex::new(AudioEngine::new()))
         .manage(MidiState::default())
         .setup(|app| {
-            let cfg = config::load(config_path(app.handle())).unwrap_or_default();
+            let cfg = match config::load(config_path(app.handle())) {
+                Ok(cfg) => cfg,
+                Err(error) => {
+                    // The broken file was kept as config.json.bak-<timestamp>;
+                    // start from defaults instead of silently overwriting it.
+                    eprintln!("config load failed: {error}");
+                    Config::default()
+                }
+            };
             let engine = app.state::<Mutex<AudioEngine>>();
             let engine = engine
                 .lock()
@@ -666,6 +734,7 @@ fn main() {
             engine_status,
             levels,
             set_input_gain,
+            get_input_gain,
             set_delay,
             get_delay,
             set_reverb,

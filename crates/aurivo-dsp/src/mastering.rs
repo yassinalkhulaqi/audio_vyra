@@ -13,6 +13,15 @@
 use crate::denormal::flush;
 use crate::validate::{safe_db, safe_unit};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 /// Look-ahead peak limiter with a fixed 5 ms delay line.
 #[derive(Debug, Clone)]
 pub struct LookAheadLimiter {
@@ -59,25 +68,34 @@ impl LookAheadLimiter {
 
     pub fn process(&mut self, samples: &mut [f32]) {
         for sample in samples.iter_mut() {
-            let input = *sample;
-            let delayed = self.delay[self.write];
+            let input = finite(*sample);
+            let delayed = finite(self.delay[self.write]);
             self.delay[self.write] = input;
             self.write = (self.write + 1) % self.delay.len();
 
-            self.peak = self.peak.max(input.abs());
+            self.peak = finite(self.peak).max(input.abs());
             let wanted = if self.peak > self.threshold {
                 self.threshold / self.peak
             } else {
                 1.0
             };
-            let ceiling_gain = (self.ceiling / self.threshold).min(1.0);
-            let wanted = wanted.min(ceiling_gain);
+            // Only pull the signal down to the ceiling once the peak actually
+            // exceeds it; a threshold above the ceiling must not attenuate
+            // quiet material.
+            let wanted = if self.peak > self.ceiling {
+                wanted.min(self.ceiling / self.peak)
+            } else {
+                wanted
+            };
             let coeff = if wanted < self.gain {
                 self.attack
             } else {
                 self.release
             };
             self.gain = flush(coeff * self.gain + (1.0 - coeff) * wanted);
+            if !self.gain.is_finite() {
+                self.gain = 1.0;
+            }
             self.peak *= 0.999;
 
             *sample = (delayed * self.gain).clamp(-self.ceiling, self.ceiling);

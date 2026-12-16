@@ -1,10 +1,12 @@
 //! Small JSON config for device selection and startup parameters.
 //!
 //! The on-disk format is a **versioned envelope** (`version`, `input_device`,
-//! `output_device`, `params`, `state`). Older flat configs — only `gain_db`
-//! and device names, no `version`, no `params` — are detected and migrated on
-//! load; `version` 0 is upgraded; a `version` newer than this build understands
-//! is rejected. Writes are atomic (temporary file + rename).
+//! `output_device`, `params`, `state`). Every field is optional on load.
+//! Older flat configs — only `gain_db` and device names, no `version`, no
+//! `params` — are detected and migrated on load; `version` 0 is upgraded; a
+//! `version` newer than this build understands is rejected. A file that cannot
+//! be parsed is kept as `config.json.bak-<timestamp>` and the error is
+//! returned. Writes are atomic (temporary file + rename).
 
 use aurivo_audio_engine::AppState;
 use serde::{Deserialize, Serialize};
@@ -22,8 +24,11 @@ pub struct Config {
     /// On-disk format version; always written as `CONFIG_FORMAT_VERSION`.
     #[serde(default = "default_version")]
     pub version: u32,
+    #[serde(default)]
     pub input_device: Option<String>,
+    #[serde(default)]
     pub output_device: Option<String>,
+    #[serde(default)]
     pub params: BTreeMap<String, f32>,
     #[serde(default)]
     pub state: Option<AppState>,
@@ -103,11 +108,49 @@ fn migrate_value(value: Value) -> io::Result<Value> {
     Ok(Value::Object(obj))
 }
 
+/// Load the config at `path`.
+///
+/// A missing file means a fresh install and yields [`Config::default`]. Any
+/// other failure is never silently discarded: the unreadable file is renamed
+/// to `config.json.bak-<timestamp>` (its bytes are kept intact) and the error
+/// is returned so the UI can surface it instead of overwriting user data on
+/// the next save.
 pub fn load<P: AsRef<Path>>(path: P) -> io::Result<Config> {
-    match fs::read_to_string(path) {
-        Ok(text) => parse(&text),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(e),
+    let path = path.as_ref();
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Config::default()),
+        Err(e) => return Err(quarantine(path, e)),
+    };
+    parse(&text).map_err(|e| quarantine(path, e))
+}
+
+/// Move a broken config out of the way and return an error that names the
+/// backup, so a later save cannot destroy the user's original content.
+fn quarantine(path: &Path, error: io::Error) -> io::Error {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config.json");
+    let mut backup = path.with_file_name(format!("{name}.bak-{stamp}"));
+    let mut suffix = 1;
+    while backup.exists() {
+        backup = path.with_file_name(format!("{name}.bak-{stamp}-{suffix}"));
+        suffix += 1;
+    }
+    match fs::rename(path, &backup) {
+        Ok(()) => io::Error::new(
+            error.kind(),
+            format!("{error} (unreadable file kept as {})", backup.display()),
+        ),
+        Err(rename_error) => io::Error::new(
+            error.kind(),
+            format!("{error} (could not keep a backup: {rename_error})"),
+        ),
     }
 }
 
@@ -204,6 +247,47 @@ mod tests {
         save(&path, &Config::default()).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains(&format!("\"version\": {CONFIG_FORMAT_VERSION}")));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn missing_fields_fall_back_to_defaults() {
+        let cfg = parse(r#"{"version": 1}"#).unwrap();
+        assert!(cfg.input_device.is_none());
+        assert!(cfg.output_device.is_none());
+        assert!(cfg.params.is_empty());
+        assert!(cfg.state.is_none());
+
+        // An old AppState without recently added fields still loads.
+        let cfg = parse(r#"{"version": 1, "state": {"input_gain_db": 3.0}}"#).unwrap();
+        let state = cfg.state.expect("state should load");
+        assert_eq!(state.input_gain_db, 3.0);
+        assert!(state.delay.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn corrupt_config_is_quarantined_and_load_returns_an_error() {
+        let dir = std::env::temp_dir().join(format!("aurivo-config-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let original = "{ this is not json";
+        fs::write(&path, original).unwrap();
+
+        let err = load(&path).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(!path.exists(), "broken file must be moved aside");
+
+        let backups: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("config.json.bak-"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read_to_string(backups[0].path()).unwrap(), original);
+
+        // The next load sees no config and starts from defaults.
+        assert!(load(&path).unwrap().state.is_none());
         fs::remove_dir_all(dir).unwrap();
     }
 }

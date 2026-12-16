@@ -36,9 +36,22 @@ fn engine_exposes_registry_and_reports_unknown_effects() {
 #[test]
 fn engine_can_add_and_remove_registry_effects() {
     let mut engine = AudioEngine::new();
-    assert!(engine.add_effect("gain"));
     assert!(engine.remove_effect("gain"));
-    assert!(engine.add_effect("eq"));
-    assert!(engine.move_effect("eq", 1));
-    assert!(engine.remove_effect("eq"));
+    assert!(engine.add_effect("gain"));
+    assert!(engine.move_effect("gain", 1));
+    assert!(engine.remove_effect("gain"));
+}
+
+#[test]
+fn engine_rejects_duplicate_effect_names() {
+    let mut engine = AudioEngine::new();
+    let before = engine.effect_names().len();
+    assert!(!engine.add_effect("gain"));
+    assert!(!engine.add_effect("limiter"));
+    assert_eq!(engine.effect_names().len(), before);
+
+    assert!(engine.remove_effect("delay"));
+    assert!(engine.add_effect("delay"));
+    assert!(!engine.add_effect("delay"));
+    assert_eq!(engine.effect_names().len(), before);
 }

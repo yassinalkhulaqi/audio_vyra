@@ -82,11 +82,14 @@ pub fn take_channel_into(
     out: &mut [f32],
 ) -> usize {
     let c = channels.max(1) as usize;
-    let wanted = channel.max(1).min(channels) as usize - 1;
-    let frames = frame_count(interleaved, channels);
-    let written = frames.min(out.len());
-    for frame in 0..written {
-        out[frame] = interleaved[frame * c + wanted];
+    let wanted = channel.max(1).min(channels.max(1)) as usize - 1;
+    let mut written = 0;
+    for (frame, slot) in out.iter_mut().enumerate() {
+        let Some(&value) = interleaved.get(frame * c + wanted) else {
+            break;
+        };
+        *slot = value;
+        written += 1;
     }
     written
 }
@@ -95,7 +98,7 @@ pub fn take_channel_into(
 /// leaving all other channels untouched.
 pub fn place_channel_into(mono: &[f32], channels: u16, channel: u16, out: &mut [f32]) -> usize {
     let c = channels.max(1) as usize;
-    let wanted = channel.max(1).min(channels) as usize - 1;
+    let wanted = channel.max(1).min(channels.max(1)) as usize - 1;
     let frames = mono.len().min(out.len().div_ceil(c));
     for (frame, &value) in mono.iter().enumerate().take(frames) {
         let idx = frame * c + wanted;
@@ -261,6 +264,29 @@ mod tests {
         let mut out = [9.0f32; 4];
         place_channel_into(&[7.0, 8.0], 2, 2, &mut out);
         assert_eq!(out, [9.0, 7.0, 9.0, 8.0]);
+    }
+
+    #[test]
+    fn zero_channels_helpers_do_not_panic() {
+        let interleaved = [1.0f32, 2.0, 3.0];
+        let mut taken = [0.0f32; 3];
+        assert_eq!(take_channel_into(&interleaved, 0, 0, &mut taken), 3);
+        assert_eq!(taken, interleaved);
+        assert_eq!(take_channel_into(&interleaved, 0, 7, &mut taken), 3);
+
+        let mut placed = [0.0f32; 3];
+        assert_eq!(place_channel_into(&[4.0, 5.0, 6.0], 0, 0, &mut placed), 3);
+        assert_eq!(placed, [4.0, 5.0, 6.0]);
+        assert_eq!(place_channel_into(&[7.0], 0, 9, &mut placed), 1);
+        assert_eq!(placed[0], 7.0);
+    }
+
+    #[test]
+    fn take_channel_stops_at_partial_frame() {
+        let interleaved = [1.0f32, 2.0, 3.0];
+        let mut out = [0.0f32; 4];
+        assert_eq!(take_channel_into(&interleaved, 2, 2, &mut out), 1);
+        assert_eq!(out[0], 2.0);
     }
 
     #[test]

@@ -1,7 +1,30 @@
 use super::*;
 
+/// Controller range used when MIDI learn binds a target.
+fn learn_range(target: &str) -> Option<(f32, f32)> {
+    let id = match target {
+        "gain_db" => "input_gain_db",
+        "output_gain_db" => "output_gain_db",
+        "pitch" => "pitch_semitones",
+        _ => return None,
+    };
+    crate::params::descriptor(id).map(|descriptor| (descriptor.min, descriptor.max))
+}
+
 impl AudioEngine {
-    /// Parse and route raw MIDI bytes through the control map.
+    /// Apply one routed control value to its engine parameter.
+    fn apply_control(&self, target: &str, value: f32) {
+        match target {
+            "gain_db" => self.set_input_gain_db(value),
+            "output_gain_db" => self.set_output_gain_db(value),
+            "pitch" => self.set_pitch_semitones(value),
+            _ => {}
+        }
+    }
+
+    /// Parse and route raw MIDI bytes through the control map. A control
+    /// change that completes MIDI learn creates the binding, and routed
+    /// values are applied to the engine parameters.
     pub fn handle_midi(&self, bytes: &[u8]) -> MidiRoute {
         let events = match self.midi_parser.lock() {
             Ok(mut parser) => parser.push_slice(bytes),
@@ -11,19 +34,39 @@ impl AudioEngine {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        let (Ok(map), Ok(mut router)) = (self.control_map.lock(), self.midi_router.lock()) else {
-            return MidiRoute::default();
-        };
         let mut route = MidiRoute::default();
-        for event in events {
-            let part = router.route(event, &map, now_ms);
-            route.bindings.extend(part.bindings);
-            if part.tap_tempo.is_some() {
-                route.tap_tempo = part.tap_tempo;
+        {
+            let (Ok(mut map), Ok(mut router)) = (self.control_map.lock(), self.midi_router.lock())
+            else {
+                return MidiRoute::default();
+            };
+            for event in events {
+                let part = router.route(event, &map, now_ms);
+                if let Some((target, source)) = part.learned.as_ref() {
+                    if let Some((min, max)) = learn_range(target) {
+                        map.add(ControlBinding::new(
+                            source.channel,
+                            source.controller,
+                            target,
+                            min,
+                            max,
+                        ));
+                    }
+                }
+                route.bindings.extend(part.bindings);
+                if part.tap_tempo.is_some() {
+                    route.tap_tempo = part.tap_tempo;
+                }
+                if part.transport.is_some() {
+                    route.transport = part.transport;
+                }
+                if part.learned.is_some() {
+                    route.learned = part.learned;
+                }
             }
-            if part.transport.is_some() {
-                route.transport = part.transport;
-            }
+        }
+        for (target, value) in &route.bindings {
+            self.apply_control(target, *value);
         }
         route
     }
@@ -102,12 +145,7 @@ impl AudioEngine {
             Err(_) => return 0,
         };
         for (target, value) in &applied {
-            match target.as_str() {
-                "gain_db" => self.set_input_gain_db(*value),
-                "output_gain_db" => self.set_output_gain_db(*value),
-                "pitch" => self.set_pitch_semitones(*value),
-                _ => {}
-            }
+            self.apply_control(target, *value);
         }
         applied.len()
     }

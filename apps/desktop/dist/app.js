@@ -16,6 +16,12 @@ function boot() {
       }
       return String(error);
     }
+    async function safeInvoke(cmd, args) {
+      try { return await invoke(cmd, args); }
+      catch (error) { toast(cmd + ' failed: ' + errorText(error)); }
+    }
+    let engineRunning = false;
+    const pollingActive = () => engineRunning && !document.hidden;
     const i18n = window.AURIVO_I18N;
     if (i18n) {
       const langSelect = document.getElementById('ui_lang');
@@ -43,6 +49,24 @@ function boot() {
       fill(isel, ins);
       fill(osel, outs);
     };
+    async function syncBootUi() {
+      try {
+        const db = await invoke('get_input_gain');
+        if (typeof db === 'number') {
+          document.getElementById('gain').value = db;
+          document.getElementById('gainval').textContent = db;
+        }
+      } catch(e) {}
+      try {
+        const cfg = await invoke('load_config');
+        const setSel = (id, value) => {
+          const sel = document.getElementById(id);
+          if (value && Array.from(sel.options).some(o => o.value === value)) sel.value = value;
+        };
+        setSel('input', cfg.input_device);
+        setSel('output', cfg.output_device);
+      } catch(e) {}
+    }
     document.getElementById('dev_refresh').onclick = async () => {
       try { await refreshDevices(); toast('Devices refreshed', 'ok'); }
       catch(e) { toast('Device refresh failed: ' + errorText(e)); }
@@ -52,6 +76,7 @@ function boot() {
       const output = document.getElementById('output').value || null;
       try {
         await invoke('start_engine', { input, output });
+        engineRunning = true;
         document.getElementById('status').textContent = 'Running';
         const si = await invoke('stream_info');
         document.getElementById('stream_info').textContent = `in ${si[0]} Hz · out ${si[1]} Hz · ${si[2]} ch` + (si[0] !== si[1] ? ' (resampling)' : '');
@@ -59,7 +84,9 @@ function boot() {
     };
     document.getElementById('stop').onclick = async () => {
       await invoke('stop_engine');
+      engineRunning = false;
       document.getElementById('status').textContent = 'Stopped';
+      document.getElementById('rec_state').textContent = 'Idle';
     };
     document.getElementById('gain').oninput = async (e) => {
       const v = parseFloat(e.target.value);
@@ -67,6 +94,7 @@ function boot() {
       await invoke('set_input_gain', { db: v });
     };
     setInterval(async () => {
+      if (!pollingActive()) return;
       try {
         const l = await invoke('levels');
         const rms = l.rms || 0;
@@ -279,6 +307,7 @@ function boot() {
     const ctx = canvas.getContext('2d');
     let peakHold = [];
     async function drawSpectrum() {
+      if (!pollingActive()) { requestAnimationFrame(drawSpectrum); return; }
       try {
         const bins = await invoke('spectrum');
         ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -330,6 +359,7 @@ function boot() {
     };
     document.getElementById('play_stop').onclick = async () => { await invoke('stop_playback'); };
     setInterval(async () => {
+      if (!pollingActive()) return;
       try {
         const rec = await invoke('is_recording');
         const n = await invoke('recorded_samples');
@@ -364,7 +394,8 @@ function boot() {
       } catch(e) {}
     }
     document.getElementById('pr_save').onclick = async () => {
-      const s = await invoke('get_state');
+      const s = await safeInvoke('get_state');
+      if (!s) return;
       const preset = {
         name: document.getElementById('pr_name').value,
         params: collectPresetParams(),
@@ -399,6 +430,7 @@ function boot() {
     document.getElementById('pr_delete').onclick = async () => {
       const name = document.getElementById('pr_list').value;
       if (!name) return;
+      if (!confirm('Delete preset "' + name + '"?')) return;
       try { await invoke('delete_preset', { dir: prDir(), name }); refreshPresets(); }
       catch(e) { toast('Delete failed: ' + errorText(e)); }
     };
@@ -538,14 +570,16 @@ function boot() {
       } catch(e) { toast('Apply failed: ' + errorText(e)); }
     };
     document.getElementById('cfg_save').onclick = async () => {
-      const cfg = {
-        input_device: document.getElementById('input').value || null,
-        output_device: document.getElementById('output').value || null,
-        params: { gain_db: parseFloat(document.getElementById('gain').value) || 0 },
-        state: await invoke('get_state'),
-      };
-      try { await invoke('save_config', { cfg }); toast('Configuration saved', 'ok'); }
-      catch(e) { toast('Save config failed: ' + errorText(e)); }
+      try {
+        const cfg = {
+          input_device: document.getElementById('input').value || null,
+          output_device: document.getElementById('output').value || null,
+          params: { gain_db: parseFloat(document.getElementById('gain').value) || 0 },
+          state: await invoke('get_state'),
+        };
+        await invoke('save_config', { cfg });
+        toast('Configuration saved', 'ok');
+      } catch(e) { toast('Save config failed: ' + errorText(e)); }
     };
     document.getElementById('cfg_load').onclick = async () => {
       try {
@@ -604,6 +638,7 @@ function boot() {
       const target = e.target;
       if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
       if (e.code === 'Space') {
+        if (target && target.tagName === 'BUTTON') return;
         e.preventDefault();
         document.getElementById(e.shiftKey ? 'stop' : 'start').click();
       } else if (e.key.toLowerCase() === 'r') {
@@ -640,13 +675,15 @@ function boot() {
       document.getElementById('auto_depthv').textContent = parseFloat(e.target.value).toFixed(1);
     };
     document.getElementById('auto_add').onclick = async () => {
-      const target = document.getElementById('auto_target').value;
-      const shape = parseInt(document.getElementById('auto_shape').value);
-      const rate = parseFloat(document.getElementById('auto_rate').value);
-      const depth = parseFloat(document.getElementById('auto_depth').value);
-      await invoke('add_automation', { target, shape, rate, depth });
-      await refreshAutomation();
-      toast('Automation route added', 'ok');
+      try {
+        const target = document.getElementById('auto_target').value;
+        const shape = parseInt(document.getElementById('auto_shape').value);
+        const rate = parseFloat(document.getElementById('auto_rate').value);
+        const depth = parseFloat(document.getElementById('auto_depth').value);
+        await invoke('add_automation', { target, shape, rate, depth });
+        await refreshAutomation();
+        toast('Automation route added', 'ok');
+      } catch(e) { toast('Add automation failed: ' + errorText(e)); }
     };
     document.getElementById('auto_clear').onclick = async () => {
       await invoke('clear_automation');
@@ -654,11 +691,16 @@ function boot() {
       await syncAll();
     };
     let lastAutomationTick = performance.now();
+    let automationTickFailed = false;
     setInterval(async () => {
       const now = performance.now();
       const seconds = Math.min(0.25, (now - lastAutomationTick) / 1000);
       lastAutomationTick = now;
-      await invoke('tick_automation', { seconds });
+      if (!pollingActive()) return;
+      try { await invoke('tick_automation', { seconds }); automationTickFailed = false; }
+      catch(e) {
+        if (!automationTickFailed) { automationTickFailed = true; toast('Automation tick failed: ' + errorText(e)); }
+      }
     }, 100);
     async function refreshBindings() {
       const bindings = await invoke('control_bindings');
@@ -701,8 +743,12 @@ function boot() {
     };
     refreshBindings();
     refreshAutomation();
-    refreshDevices().catch((e) => toast('Device list failed: ' + errorText(e)));
-    loadEq();
+    (async () => {
+      try { await refreshDevices(); }
+      catch(e) { toast('Device list failed: ' + errorText(e)); }
+      await syncBootUi();
+    })();
+    loadEq().catch((e) => toast('EQ load failed: ' + errorText(e)));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

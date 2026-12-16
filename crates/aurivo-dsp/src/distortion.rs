@@ -6,6 +6,15 @@ use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::validate::{safe_bit_depth, safe_db, safe_downsample, safe_unit};
 use std::sync::{Arc, Mutex};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct DistortionParams {
     pub mode: i32,
@@ -138,25 +147,34 @@ impl Distortion {
         let alpha = 0.05 + 0.94 * tone;
 
         for sample in samples.iter_mut() {
-            let dry = *sample;
-            let mut wet = dry * drive;
+            let dry = finite(*sample);
+            // The shapers saturate long before this bound, so clamping here
+            // only tames overflow from extreme inputs and keeps the bitcrusher
+            // quantisation finite.
+            let mut wet = (dry * drive).clamp(-1.0e6, 1.0e6);
 
             if hold > 1.0 {
                 self.hold_counter += 1.0;
+                if !self.hold_counter.is_finite() {
+                    self.hold_counter = 0.0;
+                }
                 if self.hold_counter >= hold {
                     self.hold_counter -= hold;
                     self.held = wet;
                 }
-                wet = self.held;
+                wet = finite(self.held);
             }
 
             wet = (wet * steps).round() / steps;
             wet = Self::shape(wet, mode) / drive.max(1.0).sqrt();
 
-            self.tone_state = alpha * wet + (1.0 - alpha) * self.tone_state;
+            self.tone_state = alpha * wet + (1.0 - alpha) * finite(self.tone_state);
+            if !self.tone_state.is_finite() {
+                self.tone_state = 0.0;
+            }
             wet = self.tone_state;
 
-            *sample = (1.0 - mix) * dry + mix * wet;
+            *sample = finite((1.0 - mix) * dry + mix * wet);
         }
     }
 }

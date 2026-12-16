@@ -1,4 +1,5 @@
 use super::*;
+use aurivo_dsp::rt_param::{snapshot as param_snapshot, update as param_update};
 
 impl AudioEngine {
     /// Set stereo width on two-channel output (0 = dual mono, 1 = wide).
@@ -34,7 +35,7 @@ impl AudioEngine {
     }
 
     pub fn set_delay(&self, time_ms: f32, feedback: f32, mix: f32, damp: f32) {
-        Delay::update(
+        param_update(
             &self.delay,
             DelayParams {
                 time_ms,
@@ -46,12 +47,12 @@ impl AudioEngine {
     }
 
     pub fn delay_params(&self) -> (f32, f32, f32, f32) {
-        let p = Delay::snapshot(&self.delay);
+        let p = param_snapshot(&self.delay);
         (p.time_ms, p.feedback, p.mix, p.damp)
     }
 
     pub fn set_reverb(&self, room_size: f32, damp: f32, wet: f32, dry: f32) {
-        Reverb::update(
+        param_update(
             &self.reverb,
             ReverbParams {
                 room_size,
@@ -63,7 +64,7 @@ impl AudioEngine {
     }
 
     pub fn reverb_params(&self) -> (f32, f32, f32, f32) {
-        let p = Reverb::snapshot(&self.reverb);
+        let p = param_snapshot(&self.reverb);
         (p.room_size, p.damp, p.wet, p.dry)
     }
 
@@ -77,7 +78,7 @@ impl AudioEngine {
         downsample: f32,
         bit_depth: f32,
     ) {
-        Distortion::update(
+        param_update(
             &self.distortion,
             DistortionParams {
                 mode: aurivo_dsp::validate::safe_mode(mode, 2),
@@ -91,12 +92,12 @@ impl AudioEngine {
     }
 
     pub fn distortion_params(&self) -> (i32, f32, f32, f32, f32, f32) {
-        let p = Distortion::snapshot(&self.distortion);
+        let p = param_snapshot(&self.distortion);
         (p.mode, p.drive_db, p.tone, p.mix, p.downsample, p.bit_depth)
     }
 
     pub fn set_modulation(&self, mode: i32, rate_hz: f32, depth: f32, feedback: f32, mix: f32) {
-        Modulation::update(
+        param_update(
             &self.modulation,
             ModulationParams {
                 mode: aurivo_dsp::validate::safe_mode(mode, 3),
@@ -109,7 +110,7 @@ impl AudioEngine {
     }
 
     pub fn modulation_params(&self) -> (i32, f32, f32, f32, f32) {
-        let p = Modulation::snapshot(&self.modulation);
+        let p = param_snapshot(&self.modulation);
         (p.mode, p.rate_hz, p.depth, p.feedback, p.mix)
     }
 
@@ -178,12 +179,22 @@ impl AudioEngine {
     }
 
     pub fn set_output_gain_db(&self, db: f32) {
+        let db = crate::params::clamp("output_gain_db", db);
         self.output_gain
             .store(10f32.powf(db / 20.0).to_bits(), Ordering::Relaxed);
     }
 
     pub fn output_gain_db(&self) -> f32 {
-        20.0 * f32::from_bits(self.output_gain.load(Ordering::Relaxed)).log10()
+        let gain = f32::from_bits(self.output_gain.load(Ordering::Relaxed));
+        if !gain.is_finite() || gain <= 0.0 {
+            return -120.0;
+        }
+        let db = 20.0 * gain.log10();
+        if db.is_finite() {
+            crate::params::clamp("output_gain_db", db)
+        } else {
+            -120.0
+        }
     }
 
     pub fn set_output_muted(&self, muted: bool) {
@@ -195,7 +206,7 @@ impl AudioEngine {
     }
 
     pub fn set_vocal(&self, mode: i32, carrier_hz: f32, vowel: f32, depth: f32, mix: f32) {
-        Vocal::update(
+        param_update(
             &self.vocal,
             VocalParams {
                 mode: aurivo_dsp::validate::safe_mode(mode, 3),
@@ -208,7 +219,50 @@ impl AudioEngine {
     }
 
     pub fn vocal_params(&self) -> (i32, f32, f32, f32, f32) {
-        let p = Vocal::snapshot(&self.vocal);
+        let p = param_snapshot(&self.vocal);
         (p.mode, p.carrier_hz, p.vowel, p.depth, p.mix)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_gain_rejects_hostile_db_values() {
+        let engine = AudioEngine::new();
+        for db in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e9, -1e9] {
+            engine.set_output_gain_db(db);
+            let stored = engine.output_gain_db();
+            assert!(stored.is_finite(), "{db} -> {stored}");
+            assert!((-24.0..=24.0).contains(&stored), "{db} -> {stored}");
+            let linear = f32::from_bits(engine.output_gain.load(Ordering::Relaxed));
+            assert!(linear.is_finite() && linear > 0.0, "{db} -> {linear}");
+        }
+    }
+
+    #[test]
+    fn output_gain_db_has_a_finite_floor_at_zero_gain() {
+        let engine = AudioEngine::new();
+        for bits in [0f32, -0.0, f32::NAN, f32::INFINITY] {
+            engine.output_gain.store(bits.to_bits(), Ordering::Relaxed);
+            assert_eq!(engine.output_gain_db(), -120.0);
+        }
+    }
+
+    #[test]
+    fn state_captures_the_values_written_by_control_side_setters() {
+        let engine = AudioEngine::new();
+        engine.set_delay(420.0, 0.5, 0.4, 0.3);
+        engine.set_reverb(0.7, 0.2, 0.4, 0.8);
+        engine.set_distortion(1, 6.0, 0.5, 0.4, 2.0, 12.0);
+        engine.set_modulation(2, 3.0, 0.5, 0.4, 0.6);
+        engine.set_vocal(1, 120.0, 2.0, 0.5, 0.7);
+        let state = engine.state();
+        assert_eq!(state.delay, [420.0, 0.5, 0.4, 0.3]);
+        assert_eq!(state.reverb, [0.7, 0.2, 0.4, 0.8]);
+        assert_eq!(state.distortion, [1.0, 6.0, 0.5, 0.4, 2.0, 12.0]);
+        assert_eq!(state.modulation, [2.0, 3.0, 0.5, 0.4, 0.6]);
+        assert_eq!(state.vocal, [1.0, 120.0, 2.0, 0.5, 0.7]);
     }
 }

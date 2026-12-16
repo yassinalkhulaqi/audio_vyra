@@ -1,6 +1,15 @@
 use crate::denormal::flush;
 use crate::validate::{envelope_coefficient, safe_db};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct NoiseGate {
     pub threshold_db: f32,
@@ -44,16 +53,18 @@ impl NoiseGate {
         let attack = envelope_coefficient(self.sample_rate, self.attack_ms);
         let release = envelope_coefficient(self.sample_rate, self.release_ms);
         for s in samples.iter_mut() {
-            let level = s.abs();
+            let input = finite(*s);
+            let level = input.abs();
             let coeff = if level > self.envelope {
                 attack
             } else {
                 release
             };
             self.envelope = flush(coeff * self.envelope + (1.0 - coeff) * level);
-            if self.envelope < thr {
-                *s = 0.0;
+            if !self.envelope.is_finite() {
+                self.envelope = 0.0;
             }
+            *s = if self.envelope < thr { 0.0 } else { input };
         }
     }
 }

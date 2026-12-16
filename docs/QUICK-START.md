@@ -1,7 +1,7 @@
 # Quick start
 
 ```bash
-git clone <repository-url> vyra
+git clone https://github.com/yassinalkhulaqi/audio_vyra.git vyra
 cd vyra
 cargo test --workspace
 cargo run -p aurivo-desktop

@@ -17,6 +17,7 @@ pub enum PathError {
     ParentTraversal,
     InvalidComponent,
     OutsideRoot,
+    ReservedName,
 }
 
 impl std::fmt::Display for PathError {
@@ -27,6 +28,7 @@ impl std::fmt::Display for PathError {
             PathError::ParentTraversal => "parent directory traversal is not allowed",
             PathError::InvalidComponent => "path contains an invalid component",
             PathError::OutsideRoot => "path resolves outside the application directory",
+            PathError::ReservedName => "file name is reserved on this platform",
         };
         f.write_str(text)
     }
@@ -55,13 +57,38 @@ pub fn validate_relative(input: &str) -> Result<PathBuf, PathError> {
 }
 
 /// Resolve `input` under `root`, rejecting escapes and normalising separators.
+///
+/// The lexical prefix check is repeated on the canonical form of the deepest
+/// existing ancestor, so a symlink inside `root` cannot redirect the path
+/// outside it. Canonicalization is skipped when nothing on the path exists yet.
 pub fn resolve_under(root: &Path, input: &str) -> Result<PathBuf, PathError> {
     let relative = validate_relative(input)?;
     let candidate = root.join(relative);
     if !candidate.starts_with(root) {
         return Err(PathError::OutsideRoot);
     }
+    if let Some(canonical_root) = canonical_existing(root) {
+        if let Some(canonical_ancestor) = canonical_existing(&candidate) {
+            if !canonical_ancestor.starts_with(&canonical_root) {
+                return Err(PathError::OutsideRoot);
+            }
+        }
+    }
     Ok(candidate)
+}
+
+/// Canonicalize the deepest existing ancestor of `path`.
+fn canonical_existing(path: &Path) -> Option<PathBuf> {
+    let mut current = path;
+    loop {
+        if let Ok(canonical) = fs::canonicalize(current) {
+            return Some(canonical);
+        }
+        match current.parent() {
+            Some(parent) if parent != current => current = parent,
+            _ => return None,
+        }
+    }
 }
 
 /// Resolve `input` under `root` and sanitise its final component with
@@ -69,17 +96,20 @@ pub fn resolve_under(root: &Path, input: &str) -> Result<PathBuf, PathError> {
 pub fn resolve_file_under(root: &Path, input: &str) -> Result<PathBuf, PathError> {
     let path = resolve_under(root, input)?;
     let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .map(safe_file_name)
-        .unwrap_or_else(|| "untitled".into());
+    let name = match path.file_name().and_then(|name| name.to_str()) {
+        Some(name) => safe_file_name(name)?,
+        None => "untitled".into(),
+    };
     Ok(parent.join(name))
 }
 
 /// Sanitise a user-supplied file name: keep alphanumerics, dash, underscore and
-/// dot, collapse everything else, and never allow a leading dot.
-pub fn safe_file_name(name: &str) -> String {
+/// dot, collapse everything else, and never allow a leading dot. Names that
+/// would address a Windows device or an alternate data stream are rejected.
+pub fn safe_file_name(name: &str) -> Result<String, PathError> {
+    if name.contains(':') {
+        return Err(PathError::ReservedName);
+    }
     let mut out = String::new();
     for c in name.chars() {
         if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
@@ -94,7 +124,29 @@ pub fn safe_file_name(name: &str) -> String {
     if out.is_empty() {
         out.push_str("untitled");
     }
-    out
+    let stem = out.split('.').next().unwrap_or("");
+    if is_reserved_stem(stem) {
+        return Err(PathError::ReservedName);
+    }
+    Ok(out)
+}
+
+/// Windows reserves device names (CON, NUL, COM1..) regardless of extension.
+fn is_reserved_stem(stem: &str) -> bool {
+    let upper = stem.to_ascii_uppercase();
+    if matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    let bytes = upper.as_bytes();
+    bytes.len() == 4
+        && (bytes.starts_with(b"COM") || bytes.starts_with(b"LPT"))
+        && bytes[3].is_ascii_digit()
+}
+
+/// Application directory used when the platform config directory is
+/// unavailable (for example a read-only or unset home directory).
+pub fn fallback_root() -> PathBuf {
+    std::env::temp_dir().join("aurivo")
 }
 
 /// Write bytes to disk atomically through a temporary file in the same
@@ -161,10 +213,79 @@ mod tests {
 
     #[test]
     fn file_names_are_sanitised() {
-        assert_eq!(safe_file_name("My Voice!.wav"), "My_Voice_.wav");
-        assert_eq!(safe_file_name("...hidden"), "hidden");
-        assert_eq!(safe_file_name(""), "untitled");
-        assert!(!safe_file_name("..").starts_with('.'));
+        assert_eq!(safe_file_name("My Voice!.wav").unwrap(), "My_Voice_.wav");
+        assert_eq!(safe_file_name("...hidden").unwrap(), "hidden");
+        assert_eq!(safe_file_name("").unwrap(), "untitled");
+        assert!(!safe_file_name("..").unwrap().starts_with('.'));
+    }
+
+    #[test]
+    fn reserved_device_names_are_rejected() {
+        for name in [
+            "CON",
+            "con.wav",
+            "NUL.txt",
+            "Aux",
+            "PRN.tar.gz",
+            "COM0",
+            "COM1.wav",
+            "com9",
+            "LPT0.json",
+            "lpt9",
+        ] {
+            assert_eq!(safe_file_name(name), Err(PathError::ReservedName), "{name}");
+        }
+    }
+
+    #[test]
+    fn names_that_only_look_reserved_are_accepted() {
+        for name in ["console.wav", "COM10.wav", "null_preset.json", "auxiliary"] {
+            assert!(safe_file_name(name).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn alternate_data_streams_are_rejected() {
+        assert_eq!(
+            safe_file_name("recording.wav:stream"),
+            Err(PathError::ReservedName)
+        );
+        assert_eq!(safe_file_name(":hidden"), Err(PathError::ReservedName));
+        let root = std::env::temp_dir().join(format!("aurivo-ads-{}", std::process::id()));
+        assert_eq!(
+            resolve_file_under(&root, "exports/voice.wav:evil"),
+            Err(PathError::ReservedName)
+        );
+    }
+
+    #[test]
+    fn fallback_root_lives_under_the_temp_directory() {
+        let fallback = fallback_root();
+        assert_eq!(fallback, std::env::temp_dir().join("aurivo"));
+        assert!(fallback.is_absolute());
+    }
+
+    #[test]
+    fn resolve_under_rejects_symlink_escape() {
+        let base = std::env::temp_dir().join(format!("aurivo-link-{}", std::process::id()));
+        let root = base.join("root");
+        let outside = base.join("outside");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let link = root.join("escape");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &link).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(&outside, &link).is_ok();
+        #[cfg(not(any(unix, windows)))]
+        let linked = false;
+        if linked {
+            assert_eq!(
+                resolve_under(&root, "escape/voice.wav"),
+                Err(PathError::OutsideRoot)
+            );
+        }
+        fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

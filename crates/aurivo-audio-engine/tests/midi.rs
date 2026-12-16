@@ -1,5 +1,6 @@
 //! Engine-level MIDI routing tests.
 
+use aurivo_audio_engine::control::ControlSource;
 use aurivo_audio_engine::midi::MidiEvent;
 use aurivo_audio_engine::AudioEngine;
 
@@ -37,12 +38,31 @@ fn engine_tracks_tempo_from_footswitch_taps() {
 #[test]
 fn engine_midi_learn_suppresses_one_event() {
     let engine = AudioEngine::new();
-    engine.bind_control(0, 1, "gain_db", -24.0, 24.0);
     assert!(engine.midi_learn("pitch"));
     let route = engine.handle_midi(&[0xB0, 1, 64]);
     assert!(route.bindings.is_empty());
     let route = engine.handle_midi(&[0xB0, 1, 64]);
     assert_eq!(route.bindings.len(), 1);
+}
+
+#[test]
+fn engine_midi_learn_binds_the_next_control_change() {
+    let engine = AudioEngine::new();
+    assert!(engine.midi_learn("pitch"));
+    let route = engine.handle_midi(&[0xB0, 5, 64]);
+    assert_eq!(
+        route.learned,
+        Some(("pitch".to_string(), ControlSource::new(0, 5)))
+    );
+    assert!(engine
+        .control_bindings()
+        .iter()
+        .any(|b| b.channel == 0 && b.controller == 5 && b.target == "pitch"));
+
+    let route = engine.handle_midi(&[0xB0, 5, 127]);
+    assert_eq!(route.bindings.len(), 1);
+    assert_eq!(route.bindings[0].0, "pitch");
+    assert!((engine.pitch_semitones() - 24.0).abs() < 1e-4);
 }
 
 #[test]

@@ -182,10 +182,9 @@ impl SmoothedGain {
         handle: std::sync::Arc<std::sync::atomic::AtomicU32>,
         sample_rate: u32,
     ) -> Self {
-        let db = f32::from_bits(handle.load(std::sync::atomic::Ordering::Relaxed));
-        let inner = crate::Gain::new(db);
+        let inner = crate::Gain::from_handle(handle);
         let mut smooth = SmoothedValue::new(1.0, sample_rate, 5.0);
-        let target = 10f32.powf(db / 20.0);
+        let target = 10f32.powf(inner.gain_db() / 20.0);
         smooth.jump_to(target);
         Self {
             inner,

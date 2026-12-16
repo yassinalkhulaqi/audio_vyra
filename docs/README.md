@@ -15,8 +15,10 @@
 - `docs/GLOSSARY.md` — terminology used in code and UI.
 - `docs/IMPROVEMENT-PLAN.md` — original improvement plan (historical).
 - `docs/PERFORMANCE.md` — callback budget and instrumentation.
+- `docs/QUICK-START.md` — clone, test and run in a few commands.
 - `docs/RELEASING.md` — versioning and release steps.
 - `docs/ROADMAP.md` — remaining work.
+- `docs/SECURITY.md` — threat model and hardening notes.
 - `docs/TESTING.md` — test layers and invariants.
 - `docs/SUPPORT.md` — where to report problems and ask questions.
 - `docs/USER-GUIDE.md` — how to use the desktop app.

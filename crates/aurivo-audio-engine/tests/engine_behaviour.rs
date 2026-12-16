@@ -147,6 +147,18 @@ fn output_gain_range_is_finite() {
 }
 
 #[test]
+fn output_gain_rejects_hostile_values() {
+    let engine = AudioEngine::new();
+    for db in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e9, -1e9] {
+        engine.set_output_gain_db(db);
+        let stored = engine.output_gain_db();
+        assert!(stored.is_finite(), "{db} -> {stored}");
+        assert!((-24.0..=24.0).contains(&stored), "{db} -> {stored}");
+        assert!(engine.state().output_gain_db.is_finite());
+    }
+}
+
+#[test]
 fn recording_lifecycle_without_devices() {
     let mut engine = AudioEngine::new();
     assert!(!engine.is_recording());

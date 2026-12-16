@@ -16,19 +16,20 @@ impl AudioEngine {
         registry::EffectRegistry::with_builtins().descriptors()
     }
 
-    /// Add an effect from the registry at the current chain rate.
+    /// Add an effect from the registry at the current chain rate. Returns
+    /// `false` for unknown effects and for names already present in the chain.
     pub fn add_effect(&mut self, name: &str) -> bool {
-        let rate = self.chain.lock().map(|c| c.sample_rate()).unwrap_or(48_000);
+        let Ok(mut chain) = self.chain.lock() else {
+            return false;
+        };
+        if chain.index(name).is_some() {
+            return false;
+        }
+        let rate = chain.sample_rate();
         let Some(processor) = registry::EffectRegistry::with_builtins().create(name, rate) else {
             return false;
         };
-        match self.chain.lock() {
-            Ok(mut chain) => {
-                chain.add(name, processor);
-                true
-            }
-            Err(_) => false,
-        }
+        chain.add(name, processor)
     }
 
     pub fn effect_names(&self) -> Vec<String> {

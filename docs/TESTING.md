@@ -11,7 +11,7 @@ The test suite is split by the kind of guarantee it provides.
 | DSP waveform | `crates/aurivo-dsp/tests/waveforms.rs` | Frequency response, delay timing, reverb tail, pitch direction |
 | DSP property | `crates/aurivo-dsp/tests/property.rs`, `rt_safety.rs`, `correctness.rs`, `bypass.rs` | Silence stays silent, finite output under hostile input/params, bypass transparency, non-blocking parameter snapshots |
 | DSP fuzz | `crates/aurivo-dsp/tests/fuzz.rs` | Deterministic SplitMix64 sweeps over the full f32 bit space, concurrent parameter writers, chain reordering, hostile buffers |
-| DSP golden | `crates/aurivo-dsp/tests/snapshots.rs` | Quantised FNV-1a checksums of fixed signals catch coefficient and envelope drift |
+| DSP golden | `crates/aurivo-dsp/tests/snapshots.rs` | Tolerant peak/RMS fingerprints of fixed signals catch coefficient and envelope drift |
 | DSP benchmark | `crates/aurivo-dsp/benches/dsp_chain.rs` | Per-effect and full-chain ns/sample on 128-sample blocks |
 | Engine integration | `crates/aurivo-audio-engine/tests/*.rs` | Chain/state round-trips, WAV files, resampler continuity, latency counters, automation, control mapping |
 | Desktop persistence | `apps/desktop/src-tauri/src/{config,presets,paths}.rs` `#[cfg(test)]` modules | Migration, validation, atomic writes, path safety |
@@ -42,9 +42,10 @@ helpers and to add a regression case to `fuzz.rs`. When adding an effect, follow
 the same pattern: do not trust a shared handle's contents inside the audio
 callback.
 
-Golden vectors quantise each output sample to milliseconds before hashing, so
-platform differences in the last bits of `sin`, `powf` or `tanh` do not break
-the vectors. Update a constant only when a behaviour change is intentional.
+Golden vectors compare peak, RMS and per-block RMS with a 0.1% relative
+tolerance instead of exact checksums, so platform differences in the last bits
+of `sin`, `powf` or `tanh` do not break them. Update a vector only when a
+behaviour change is intentional.
 
 The benchmark harness is dependency-free (`harness = false`) so it works
 offline. Treat its output as an order-of-magnitude guard, not a precise
@@ -82,5 +83,6 @@ failures deterministic.
 
 - No dummy cpal host is used; stream start/stop is not exercised in CI.
 - FFT magnitude normalisation is internal and not calibrated to dBFS.
-- The limiter is feed-forward without look-ahead; tests assert the ceiling,
-  not perceptual transparency.
+- The limiter's look-ahead is optional and off by default (the default chain is
+  zero-latency feed-forward); tests assert the ceiling, not perceptual
+  transparency.

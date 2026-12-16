@@ -134,6 +134,30 @@ fn pitch_and_gain_rebuild_keep_shared_controls() {
 }
 
 #[test]
+fn gain_rebuild_keeps_the_same_handle() {
+    let gain = Gain::new(0.0);
+    let handle = gain.handle();
+    let rebuilt = gain.rebuild_at_rate(96_000);
+    assert!(Arc::ptr_eq(&handle, &rebuilt.handle()));
+}
+
+#[test]
+fn smoothed_gain_rebuild_still_tracks_the_shared_control() {
+    let (gain_proc, handle) = SmoothedGain::shared(48_000);
+    let mut rebuilt = gain_proc.rebuild_at_rate(96_000);
+    Gain::set_gain_db_shared(&handle, -6.0);
+
+    let mut buf = vec![1.0f32; 4800];
+    rebuilt.process(&mut buf);
+    let expected = 10f32.powf(-6.0 / 20.0);
+    let last = *buf.last().unwrap();
+    assert!(
+        (last - expected).abs() < 1e-2,
+        "rebuilt smoothed gain ignored the shared handle: {last} != {expected}"
+    );
+}
+
+#[test]
 fn trait_rebuild_preserves_names_order_and_bypass() {
     let mut pipeline = ProcessingPipeline::new(48_000);
     let (gain, _) = SmoothedGain::shared(48_000);

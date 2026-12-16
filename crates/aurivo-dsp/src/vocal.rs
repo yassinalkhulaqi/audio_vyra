@@ -7,6 +7,15 @@ use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::validate::{safe_carrier_hz, safe_unit, safe_vowel};
 use std::sync::{Arc, Mutex};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct VocalParams {
     pub mode: i32,
@@ -49,6 +58,7 @@ struct Bandpass {
 
 impl Bandpass {
     fn new(freq: f32, q: f32, sample_rate: f32) -> Self {
+        let sample_rate = sample_rate.max(1.0);
         let freq = crate::validate::safe_frequency(freq, sample_rate).max(20.0);
         let w0 = 2.0 * std::f32::consts::PI * freq / sample_rate;
         let alpha = w0.sin() / (2.0 * q.clamp(0.1, 20.0));
@@ -79,9 +89,10 @@ impl Bandpass {
     }
 
     fn process(&mut self, x: f32) -> f32 {
-        let y = self.b0 * x + self.z1;
-        self.z1 = flush(self.b1 * x - self.a1 * y + self.z2);
-        self.z2 = flush(self.b2 * x - self.a2 * y);
+        let x = finite(x);
+        let y = finite(self.b0 * x + self.z1);
+        self.z1 = finite(flush(self.b1 * x - self.a1 * y + self.z2));
+        self.z2 = finite(flush(self.b2 * x - self.a2 * y));
         y
     }
 }
@@ -103,7 +114,7 @@ impl Vocal {
     }
 
     pub fn with_params(sample_rate: u32, params: VocalParams) -> Self {
-        let sr = sample_rate as f32;
+        let sr = (sample_rate as f32).max(1.0);
         let f = FORMANT_A[0];
         Self {
             filters: [
@@ -129,7 +140,7 @@ impl Vocal {
     pub fn from_shared(handle: Arc<Mutex<VocalParams>>, sample_rate: u32) -> Self {
         let params = Self::snapshot(&handle);
 
-        let sr = sample_rate as f32;
+        let sr = (sample_rate as f32).max(1.0);
 
         let f = FORMANT_A[0];
 
@@ -213,10 +224,13 @@ impl Vocal {
         }
 
         for sample in samples.iter_mut() {
-            let input = *sample;
+            let input = finite(*sample);
             self.phase += phase_step;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
+            }
+            if !self.phase.is_finite() {
+                self.phase = 0.0;
             }
             let sine = (std::f32::consts::TAU * self.phase).sin();
 
@@ -224,11 +238,14 @@ impl Vocal {
                 1 => {
                     let square = if sine >= 0.0 { 1.0 } else { -1.0 };
                     self.hold_counter += 1.0;
+                    if !self.hold_counter.is_finite() {
+                        self.hold_counter = 0.0;
+                    }
                     if self.hold_counter >= 16.0 {
                         self.hold_counter -= 16.0;
                         self.held_amplitude = (input.abs() * 8.0).round() / 8.0;
                     }
-                    square * self.held_amplitude * input.signum()
+                    square * finite(self.held_amplitude) * input.signum()
                 }
                 2 => {
                     let mut acc = 0.0f32;
@@ -241,7 +258,7 @@ impl Vocal {
                 _ => input * sine,
             };
 
-            *sample = (1.0 - mix) * input + mix * wet;
+            *sample = finite((1.0 - mix) * input + mix * wet);
         }
     }
 }

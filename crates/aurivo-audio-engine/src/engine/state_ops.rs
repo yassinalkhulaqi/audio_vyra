@@ -25,7 +25,9 @@ impl AudioEngine {
         s.pitch_semitones = self.pitch_semitones();
         s.eq_bands = self.eq_bands();
         s.vocal = [v.0 as f32, v.1, v.2, v.3, v.4];
-        s
+        // Some setters store raw values (e.g. input gain) straight into atomics;
+        // clamp and drop non-finite ones so the snapshot is always JSON-safe.
+        s.sanitized()
     }
 
     pub fn apply_state(&self, s: &AppState) {
@@ -61,5 +63,34 @@ impl AudioEngine {
         }
         let v = &s.vocal;
         self.set_vocal(v[0] as i32, v[1], v[2], v[3], v[4]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_round_trips_through_json() {
+        let engine = AudioEngine::new();
+        engine.set_input_gain_db(6.5);
+        engine.set_delay(250.0, 0.4, 0.3, 0.2);
+        let state = engine.state();
+        assert!(state.input_gain_db.is_finite());
+        assert!(state.delay.iter().all(|v| v.is_finite()));
+        let text = serde_json::to_string(&state).unwrap();
+        assert!(!text.contains("null"), "{text}");
+        let back: AppState = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.input_gain_db, state.input_gain_db);
+        assert_eq!(back.delay, state.delay);
+        assert_eq!(back.chain, state.chain);
+    }
+
+    #[test]
+    fn state_sanitizes_a_non_finite_input_gain() {
+        let engine = AudioEngine::new();
+        engine.set_input_gain_db(f32::NAN);
+        let state = engine.state();
+        assert!(state.input_gain_db.is_finite(), "{}", state.input_gain_db);
     }
 }

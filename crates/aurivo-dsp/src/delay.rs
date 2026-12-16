@@ -7,6 +7,15 @@ use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::validate::{safe_ms, safe_unit};
 use std::sync::{Arc, Mutex};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct DelayParams {
     pub time_ms: f32,
@@ -129,15 +138,18 @@ impl Delay {
         let damp = safe_unit(damp);
 
         for sample in samples.iter_mut() {
-            let input = *sample;
+            let input = finite(*sample);
             let read = (self.write + len - delay_samples) % len;
-            let delayed = self.buffer[read];
+            let delayed = finite(self.buffer[read]);
 
             self.filtered = flush(damp * self.filtered + (1.0 - damp) * delayed);
-            self.buffer[self.write] = input + feedback * self.filtered;
+            if !self.filtered.is_finite() {
+                self.filtered = 0.0;
+            }
+            self.buffer[self.write] = finite(input + feedback * self.filtered);
             self.write = (self.write + 1) % len;
 
-            *sample = (1.0 - mix) * input + mix * delayed;
+            *sample = finite((1.0 - mix) * input + mix * delayed);
         }
     }
 }

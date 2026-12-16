@@ -75,6 +75,18 @@ pub struct PresetSummary {
     pub param_count: usize,
 }
 
+/// Outcome of [`install_factory`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactoryInstallReport {
+    /// Factory presets written because no preset with that name existed.
+    pub installed: Vec<String>,
+    /// Factory presets left untouched because a preset with that name already
+    /// exists - possibly edited by the user.
+    pub skipped: Vec<String>,
+    /// Every preset name present in the directory afterwards.
+    pub presets: Vec<String>,
+}
+
 pub fn default_chain() -> Vec<String> {
     vec![
         "gain",
@@ -453,12 +465,26 @@ pub fn factory_presets() -> Vec<Preset> {
     ]
 }
 
-pub fn install_factory(dir: &str) -> io::Result<Vec<String>> {
+/// Install the factory presets without ever overwriting an existing preset.
+/// A preset whose sanitised file name already exists (for example because the
+/// user edited it) is skipped and reported, never replaced or duplicated.
+pub fn install_factory(dir: &str) -> io::Result<FactoryInstallReport> {
     fs::create_dir_all(dir)?;
-    for p in factory_presets() {
-        save(dir, &p)?;
+    let mut installed = Vec::new();
+    let mut skipped = Vec::new();
+    for preset in factory_presets() {
+        if exists(dir, &preset.name) {
+            skipped.push(preset.name);
+        } else {
+            save(dir, &preset)?;
+            installed.push(preset.name);
+        }
     }
-    list(dir)
+    Ok(FactoryInstallReport {
+        installed,
+        skipped,
+        presets: list(dir)?,
+    })
 }
 
 #[cfg(test)]
@@ -585,6 +611,33 @@ mod tests {
         save(dir.to_str().unwrap(), &preset).unwrap();
         assert!(!dir.join("Untitled.json.tmp").exists());
         assert!(dir.join("Untitled.json").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn install_factory_does_not_overwrite_edited_presets() {
+        let dir = temp_dir("factory-skip");
+        let path = dir.to_str().unwrap();
+        install_factory(path).unwrap();
+
+        let mut edited = load(path, "Warm Vocal").unwrap();
+        edited.params.insert("gain_db".into(), -12.0);
+        edited.description = "user edited".into();
+        save(path, &edited).unwrap();
+
+        let report = install_factory(path).unwrap();
+        assert!(report.installed.is_empty(), "{:?}", report.installed);
+        assert_eq!(report.skipped.len(), factory_presets().len());
+        assert!(report.skipped.iter().any(|name| name == "Warm Vocal"));
+        assert_eq!(
+            report.presets.len(),
+            factory_presets().len(),
+            "skipped presets are not duplicated under a suffix"
+        );
+
+        let reloaded = load(path, "Warm Vocal").unwrap();
+        assert_eq!(reloaded.params.get("gain_db"), Some(&-12.0));
+        assert_eq!(reloaded.description, "user edited");
         fs::remove_dir_all(dir).unwrap();
     }
 

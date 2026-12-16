@@ -19,8 +19,10 @@ impl LevelMeterProcessor {
     }
     pub fn process(&self, samples: &[f32]) {
         let mut peak = 0f32;
-        let mut sumsq = 0f32;
-        for &s in samples {
+        // Accumulate in f64 so squaring f32::MAX cannot overflow to infinity.
+        let mut sumsq = 0f64;
+        for &raw in samples {
+            let s = if raw.is_finite() { raw } else { 0.0 };
             let a = s.abs();
             if a > peak {
                 peak = a;
@@ -28,11 +30,20 @@ impl LevelMeterProcessor {
             if a >= 1.0 {
                 self.clipped.store(true, Ordering::Relaxed);
             }
-            sumsq += s * s;
+            sumsq += (s as f64) * (s as f64);
         }
         self.peak.store(peak.to_bits(), Ordering::Relaxed);
-        let n = samples.len() as f32;
-        let rms = if n > 0.0 { (sumsq / n).sqrt() } else { 0.0 };
+        let n = samples.len() as f64;
+        let rms = if n > 0.0 {
+            let rms = (sumsq / n).sqrt() as f32;
+            if rms.is_finite() {
+                rms
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
         self.rms_acc.store(rms.to_bits(), Ordering::Relaxed);
         self.count.store(samples.len() as u32, Ordering::Relaxed);
     }

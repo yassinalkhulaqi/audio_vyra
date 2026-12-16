@@ -82,14 +82,6 @@ The `Release` workflow (`.github/workflows/release.yml`):
 | macOS | `AURIVO.app` and `AURIVO_<version>_<arch>.dmg` |
 | Linux | `AURIVO_<version>_amd64.deb`, `AURIVO-<version>-1.x86_64.rpm`, `AURIVO_<version>_amd64.AppImage` |
 
-## Bundle outputs
-
-| Platform | Output |
-|----------|--------|
-| Windows | MSI and NSIS installers under `target/release/bundle` |
-| macOS | `.app` and `.dmg` |
-| Linux | `.deb` and AppImage |
-
 ## Checksum manifest
 
 The publish job writes `SHA256SUMS.txt` next to the installers with one

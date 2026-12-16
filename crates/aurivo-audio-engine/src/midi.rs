@@ -9,7 +9,7 @@
 //! controller callback thread; routing allocates only the returned bindings,
 //! which the UI thread consumes.
 
-use crate::control::{ControlMap, ControlMessage};
+use crate::control::{ControlMap, ControlMessage, ControlSource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiEvent {
@@ -266,6 +266,9 @@ pub struct MidiRoute {
     pub bindings: Vec<(String, f32)>,
     pub tap_tempo: Option<f32>,
     pub transport: Option<MidiEvent>,
+    /// Set when MIDI learn consumed this event: the parameter target and the
+    /// controller that should be bound to it.
+    pub learned: Option<(String, ControlSource)>,
 }
 
 /// Routes events into a [`ControlMap`] and a tap-tempo tracker.
@@ -311,18 +314,16 @@ impl MidiRouter {
                 controller,
                 value,
             } => {
-                if self.learn_target.take().is_some() {
+                if let Some(target) = self.learn_target.take() {
                     return MidiRoute {
-                        bindings: Vec::new(),
-                        tap_tempo: None,
-                        transport: None,
+                        learned: Some((target, ControlSource::new(channel, controller))),
+                        ..MidiRoute::default()
                     };
                 }
                 let message = ControlMessage::new(channel, controller, value as f32 / 127.0);
                 MidiRoute {
                     bindings: map.apply(&message),
-                    tap_tempo: None,
-                    transport: None,
+                    ..MidiRoute::default()
                 }
             }
             MidiEvent::NoteOn {
@@ -516,6 +517,55 @@ mod tests {
         );
         assert!(!router.is_learning());
         assert!(route.bindings.is_empty());
+    }
+
+    #[test]
+    fn learn_mode_reports_the_target_and_control_source() {
+        let map = ControlMap::new();
+        let mut router = MidiRouter::new();
+        router.start_learn("pitch");
+        let route = router.route(
+            MidiEvent::ControlChange {
+                channel: 3,
+                controller: 42,
+                value: 100,
+            },
+            &map,
+            0,
+        );
+        assert_eq!(
+            route.learned,
+            Some(("pitch".to_string(), ControlSource::new(3, 42)))
+        );
+        assert!(route.bindings.is_empty());
+        // The next change is routed normally (nothing bound yet, so empty).
+        let route = router.route(
+            MidiEvent::ControlChange {
+                channel: 3,
+                controller: 42,
+                value: 100,
+            },
+            &map,
+            0,
+        );
+        assert!(route.learned.is_none());
+    }
+
+    #[test]
+    fn cancel_learn_keeps_routing_normally() {
+        let mut router = MidiRouter::new();
+        router.start_learn("pitch");
+        router.cancel_learn();
+        let route = router.route(
+            MidiEvent::ControlChange {
+                channel: 0,
+                controller: 1,
+                value: 64,
+            },
+            &ControlMap::new(),
+            0,
+        );
+        assert!(route.learned.is_none());
     }
 
     #[test]

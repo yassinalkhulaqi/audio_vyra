@@ -26,12 +26,19 @@ impl EffectChain {
         }
     }
 
-    pub fn add(&mut self, name: &str, processor: Box<dyn AudioProcessor>) {
+    /// Append an effect. Returns `false` (and drops the processor) when a slot
+    /// with the same name already exists: names key bypass state and reorder,
+    /// so duplicates could never be addressed independently.
+    pub fn add(&mut self, name: &str, processor: Box<dyn AudioProcessor>) -> bool {
+        if self.index(name).is_some() {
+            return false;
+        }
         self.slots.push(EffectSlot {
             name: name.to_string(),
             enabled: Arc::new(AtomicBool::new(true)),
         });
         self.pipeline.add(processor);
+        true
     }
 
     pub fn process(&mut self, samples: &mut [f32]) {
@@ -179,6 +186,17 @@ mod tests {
         fn set_bypass(&mut self, b: bool) {
             self.1.store(b, Ordering::Relaxed);
         }
+    }
+
+    #[test]
+    fn duplicate_names_are_rejected() {
+        let mut chain = EffectChain::new(48000);
+        assert!(chain.add("a", Box::new(Dummy::new("a"))));
+        assert!(!chain.add("a", Box::new(Dummy::new("a"))));
+        assert_eq!(chain.len(), 1);
+        assert_eq!(chain.names(), ["a"]);
+        assert!(chain.add("b", Box::new(Dummy::new("b"))));
+        assert_eq!(chain.names(), ["a", "b"]);
     }
 
     #[test]

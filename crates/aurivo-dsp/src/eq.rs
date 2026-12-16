@@ -7,6 +7,9 @@
 use crate::validate::{safe_db, safe_frequency, safe_q};
 use std::sync::{Arc, Mutex};
 
+/// Upper bound on the number of bands a single EQ instance will render.
+pub const MAX_EQ_BANDS: usize = 16;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EqFilterKind {
     Peaking,
@@ -49,6 +52,14 @@ pub struct EqBand {
 }
 
 impl EqBand {
+    const IDLE: Self = Self {
+        kind: EqFilterKind::Peaking,
+        frequency: 1000.0,
+        q: 1.0,
+        gain_db: 0.0,
+        enabled: false,
+    };
+
     pub fn peaking(frequency: f32, q: f32, gain_db: f32) -> Self {
         Self {
             kind: EqFilterKind::Peaking,
@@ -80,7 +91,7 @@ impl EqBand {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct Coefficients {
     b0: f32,
     b1: f32,
@@ -144,7 +155,7 @@ fn coefficients(band: &EqBand, sample_rate: f32) -> Coefficients {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct BiquadState {
     coeffs: Coefficients,
     z1: f32,
@@ -152,6 +163,18 @@ struct BiquadState {
 }
 
 impl BiquadState {
+    const IDLE: Self = Self {
+        coeffs: Coefficients {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+        },
+        z1: 0.0,
+        z2: 0.0,
+    };
+
     fn new(band: &EqBand, sample_rate: f32) -> Self {
         Self {
             coeffs: coefficients(band, sample_rate),
@@ -200,8 +223,9 @@ impl EqParams {
 #[derive(Debug)]
 pub struct ParametricEq {
     shared: Arc<Mutex<EqParams>>,
-    states: Vec<BiquadState>,
-    bands: Vec<EqBand>,
+    states: [BiquadState; MAX_EQ_BANDS],
+    bands: [EqBand; MAX_EQ_BANDS],
+    band_count: usize,
     last_version: u64,
     sample_rate: f32,
     bypass: bool,
@@ -212,20 +236,18 @@ impl ParametricEq {
     pub fn new(sample_rate: u32) -> Self {
         let sr = sample_rate as f32;
         let params = EqParams::with_defaults(sr);
-        let states = params
-            .bands
-            .iter()
-            .map(|b| BiquadState::new(b, sr))
-            .collect();
-        Self {
+        let mut eq = Self {
             shared: Arc::new(Mutex::new(params.clone())),
-            states,
-            bands: params.bands,
+            states: [BiquadState::IDLE; MAX_EQ_BANDS],
+            bands: [EqBand::IDLE; MAX_EQ_BANDS],
+            band_count: 0,
             last_version: 0,
             sample_rate: sr,
             bypass: false,
             skipped_polls: 0,
-        }
+        };
+        eq.apply_params(&params);
+        eq
     }
 
     pub fn shared(sample_rate: u32) -> (Self, Arc<Mutex<EqParams>>) {
@@ -241,26 +263,22 @@ impl ParametricEq {
             .lock()
             .map(|p| p.clone())
             .unwrap_or_else(|_| EqParams::with_defaults(sample_rate as f32));
-        let sr = sample_rate as f32;
-        let states = params
-            .bands
-            .iter()
-            .map(|b| BiquadState::new(b, sr))
-            .collect();
-        let version = params.version;
-        Self {
+        let mut eq = Self {
             shared: handle,
-            states,
-            bands: params.bands,
-            last_version: version,
-            sample_rate: sr,
+            states: [BiquadState::IDLE; MAX_EQ_BANDS],
+            bands: [EqBand::IDLE; MAX_EQ_BANDS],
+            band_count: 0,
+            last_version: 0,
+            sample_rate: sample_rate as f32,
             bypass: false,
             skipped_polls: 0,
-        }
+        };
+        eq.apply_params(&params);
+        eq
     }
 
     pub fn band_count(&self) -> usize {
-        self.bands.len()
+        self.band_count
     }
     pub fn rebuild_at_rate(&self, sample_rate: u32) -> Self {
         Self::from_shared(self.shared.clone(), sample_rate)
@@ -275,36 +293,53 @@ impl ParametricEq {
     }
 
     pub fn reset(&mut self) {
-        for state in &mut self.states {
+        for state in &mut self.states[..self.band_count] {
             state.z1 = 0.0;
             state.z2 = 0.0;
         }
+    }
+
+    /// Copy the shared band list into the fixed-capacity cache and refresh
+    /// coefficients. Runs on the audio callback, so it never allocates.
+    fn apply_params(&mut self, params: &EqParams) {
+        let count = params.bands.len().min(MAX_EQ_BANDS);
+        let sample_rate = self.sample_rate;
+        if count != self.band_count {
+            for (state, band) in self.states[..count]
+                .iter_mut()
+                .zip(params.bands[..count].iter())
+            {
+                *state = BiquadState::new(band, sample_rate);
+            }
+        } else {
+            for (state, band) in self.states[..count]
+                .iter_mut()
+                .zip(params.bands[..count].iter())
+            {
+                state.set_band(band, sample_rate);
+            }
+        }
+        self.bands[..count].copy_from_slice(&params.bands[..count]);
+        self.band_count = count;
+        self.last_version = params.version;
     }
 
     /// Refresh cached coefficients with a single non-blocking poll. When the
     /// UI holds the lock we keep the last known good bands and states, so the
     /// audio callback never waits and never observes a half-updated band list.
     fn sync_params(&mut self) {
-        match self.shared.try_lock() {
+        // Cloning the Arc keeps the guard's borrow off `self`, so the cached
+        // bands can be updated while the guard is alive. This is an atomic
+        // increment, not an allocation.
+        let shared = Arc::clone(&self.shared);
+        match shared.try_lock() {
             Ok(params) => {
                 if params.version != self.last_version {
-                    self.bands = params.bands.clone();
-                    if self.states.len() != self.bands.len() {
-                        self.states = self
-                            .bands
-                            .iter()
-                            .map(|b| BiquadState::new(b, self.sample_rate))
-                            .collect();
-                    } else {
-                        for (state, band) in self.states.iter_mut().zip(self.bands.iter()) {
-                            state.set_band(band, self.sample_rate);
-                        }
-                    }
-                    self.last_version = params.version;
+                    self.apply_params(&params);
                 }
             }
             Err(_) => self.skipped_polls += 1,
-        }
+        };
     }
 
     pub fn skipped_polls(&self) -> u64 {
@@ -316,9 +351,13 @@ impl ParametricEq {
             return;
         }
         self.sync_params();
+        let count = self.band_count;
         for s in samples.iter_mut() {
             let mut value = *s;
-            for (state, band) in self.states.iter_mut().zip(self.bands.iter()) {
+            for (state, band) in self.states[..count]
+                .iter_mut()
+                .zip(self.bands[..count].iter())
+            {
                 if band.enabled {
                     value = state.process(value);
                 }
@@ -337,10 +376,19 @@ pub fn set_band(shared: &Arc<Mutex<EqParams>>, index: usize, band: EqBand) {
     }
 }
 
-pub fn add_band(shared: &Arc<Mutex<EqParams>>, band: EqBand) {
-    if let Ok(mut params) = shared.lock() {
-        params.bands.push(band);
-        params.touch();
+/// Add a band when there is room. Returns `false` once the EQ already holds
+/// [`MAX_EQ_BANDS`] bands.
+pub fn add_band(shared: &Arc<Mutex<EqParams>>, band: EqBand) -> bool {
+    match shared.lock() {
+        Ok(mut params) => {
+            if params.bands.len() >= MAX_EQ_BANDS {
+                return false;
+            }
+            params.bands.push(band);
+            params.touch();
+            true
+        }
+        Err(_) => false,
     }
 }
 

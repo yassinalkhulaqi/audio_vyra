@@ -7,6 +7,15 @@ use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::validate::safe_unit;
 use std::sync::{Arc, Mutex};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ReverbParams {
     pub room_size: f32,
@@ -43,9 +52,12 @@ impl Comb {
     }
 
     fn process(&mut self, input: f32, feedback: f32, damp: f32) -> f32 {
-        let out = self.buffer[self.index];
+        let out = finite(self.buffer[self.index]);
         self.filtered = flush(out * (1.0 - damp) + self.filtered * damp);
-        self.buffer[self.index] = input + self.filtered * feedback;
+        if !self.filtered.is_finite() {
+            self.filtered = 0.0;
+        }
+        self.buffer[self.index] = finite(input + self.filtered * feedback);
         self.index = (self.index + 1) % self.buffer.len();
         out
     }
@@ -71,9 +83,9 @@ impl Allpass {
     }
 
     fn process(&mut self, input: f32, feedback: f32) -> f32 {
-        let buf_out = self.buffer[self.index];
-        let out = -input + buf_out;
-        self.buffer[self.index] = input + buf_out * feedback;
+        let buf_out = finite(self.buffer[self.index]);
+        let out = finite(-input + buf_out);
+        self.buffer[self.index] = finite(input + buf_out * feedback);
         self.index = (self.index + 1) % self.buffer.len();
         out
     }
@@ -200,7 +212,7 @@ impl Reverb {
         let comb_norm = 1.0 / self.combs.len() as f32;
 
         for sample in samples.iter_mut() {
-            let input = *sample;
+            let input = finite(*sample);
             let mut sum = 0.0f32;
             for comb in self.combs.iter_mut() {
                 sum += comb.process(input, feedback, damp);
@@ -209,7 +221,7 @@ impl Reverb {
             for allpass in self.allpasses.iter_mut() {
                 tail = allpass.process(tail, allpass_feedback);
             }
-            *sample = dry * input + wet * tail * 2.0;
+            *sample = finite(dry * input + wet * tail * 2.0);
         }
     }
 }

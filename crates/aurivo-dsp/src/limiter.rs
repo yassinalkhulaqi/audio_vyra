@@ -9,6 +9,15 @@
 use crate::denormal::flush;
 use crate::validate::{safe_db, safe_ms, safe_unit};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LimiterParams {
     pub threshold_db: f32,
@@ -140,12 +149,12 @@ impl PeakLimiter {
         // clamp to the ceiling. Never exceeds `ceiling`. No allocation.
         if self.lookahead_samples > 0 {
             for sample in samples.iter_mut() {
-                let input = if sample.is_finite() { *sample } else { 0.0 };
-                let delayed = self.delay[self.write];
+                let input = finite(*sample);
+                let delayed = finite(self.delay[self.write]);
                 self.delay[self.write] = input;
                 self.write = (self.write + 1) % self.delay.len();
 
-                self.peak_hold = self.peak_hold.max(input.abs());
+                self.peak_hold = finite(self.peak_hold).max(input.abs());
                 let wanted = if self.peak_hold > threshold {
                     threshold / self.peak_hold
                 } else {
@@ -155,6 +164,9 @@ impl PeakLimiter {
                 let wanted = wanted.min(ceiling_gain);
                 let coeff = if wanted < self.gain { attack } else { release };
                 self.gain = flush(coeff * self.gain + (1.0 - coeff) * wanted);
+                if !self.gain.is_finite() {
+                    self.gain = 1.0;
+                }
                 self.peak_hold *= 0.999;
 
                 *sample = flush((delayed * self.gain).clamp(-ceiling, ceiling));
@@ -163,7 +175,7 @@ impl PeakLimiter {
         }
 
         for sample in samples.iter_mut() {
-            let input = *sample;
+            let input = finite(*sample);
             let level = input.abs();
             let coeff = if level > self.envelope {
                 attack
@@ -171,6 +183,9 @@ impl PeakLimiter {
                 release
             };
             self.envelope = flush(coeff * self.envelope + (1.0 - coeff) * level);
+            if !self.envelope.is_finite() {
+                self.envelope = 0.0;
+            }
 
             let target = if self.envelope > threshold {
                 threshold / self.envelope
@@ -180,6 +195,9 @@ impl PeakLimiter {
             let smoothing = if target < self.gain { attack } else { release };
             self.gain = smoothing * self.gain + (1.0 - smoothing) * target;
             self.gain = flush(self.gain);
+            if !self.gain.is_finite() {
+                self.gain = 1.0;
+            }
 
             let limited = input * self.gain;
             *sample = limited.clamp(-ceiling, ceiling);

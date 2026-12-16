@@ -25,6 +25,12 @@ impl Gain {
             a,
         )
     }
+    pub fn from_handle(gain_db: Arc<AtomicU32>) -> Self {
+        Self {
+            gain_db,
+            bypass: false,
+        }
+    }
     pub fn set_gain_db(&mut self, v: f32) {
         self.gain_db.store(v.to_bits(), Ordering::Relaxed);
     }
@@ -38,7 +44,7 @@ impl Gain {
         self.gain_db.clone()
     }
     pub fn rebuild_at_rate(&self, _sample_rate: u32) -> Self {
-        Self::new(self.gain_db())
+        Self::from_handle(self.handle())
     }
     pub fn set_bypass(&mut self, b: bool) {
         self.bypass = b;

@@ -45,6 +45,45 @@ pub fn mono_ring_capacity(sample_rate: u32, seconds: u32) -> usize {
     sample_rate.max(1) as usize * seconds.max(1) as usize
 }
 
+/// Extra input-rate samples requested per resampled chunk so linear
+/// interpolation always has a sample past the last read position. Not applied
+/// when input and output rates are equal because the resampler is bypassed.
+pub const RESAMPLE_INPUT_MARGIN: usize = 2;
+
+/// Work item for one output callback chunk.
+///
+/// Returns `(frames, needed)`: `frames` output frames can be produced from
+/// `needed` input-rate samples, with
+/// `needed = ceil(frames * sr_in / sr_out) + RESAMPLE_INPUT_MARGIN`. `frames`
+/// is capped so `needed` never exceeds `cap`, which keeps the ring pop inside a
+/// caller-owned scratch buffer. When the rates are equal the mapping is 1:1
+/// (`needed == frames`) because the resampler is bypassed.
+pub fn input_frames_for_output(
+    n_out: usize,
+    sr_in: u32,
+    sr_out: u32,
+    cap: usize,
+) -> (usize, usize) {
+    if n_out == 0 || cap == 0 {
+        return (0, 0);
+    }
+    let sr_in = sr_in.max(1) as u128;
+    let sr_out = sr_out.max(1) as u128;
+    if sr_in == sr_out {
+        let frames = n_out.min(cap);
+        return (frames, frames);
+    }
+    let margin = RESAMPLE_INPUT_MARGIN as u128;
+    let usable = (cap as u128).saturating_sub(margin);
+    let max_frames = usable * sr_out / sr_in;
+    let frames = (n_out as u128).min(max_frames) as usize;
+    if frames == 0 {
+        return (0, 0);
+    }
+    let needed = (frames as u128 * sr_in).div_ceil(sr_out) + margin;
+    (frames, needed.min(cap as u128) as usize)
+}
+
 /// Convert post-DSP mono samples into output-ready interleaved frames,
 /// resampling first when rates differ.
 ///
@@ -75,6 +114,25 @@ fn wanted_frames(interleaved_samples: usize, channels: u16) -> usize {
     interleaved_samples.div_ceil(channels.max(1) as usize)
 }
 
+/// Longest playback produced by [`adapt_playback`], in seconds at the device rate.
+pub const MAX_ADAPTED_SECONDS: u32 = 600;
+
+/// Absolute cap on resampled frames regardless of device rate.
+pub const MAX_ADAPTED_FRAMES: usize = 200_000_000;
+
+/// Resample target for `source_frames` at the given rates, bounded by a
+/// duration cap and an absolute frame cap so a crafted header cannot request a
+/// giant allocation.
+fn resampled_frame_count(source_frames: usize, from_rate: u32, to_rate: u32) -> usize {
+    let from = from_rate.max(1) as u128;
+    let to = to_rate.max(1) as u128;
+    let requested = (source_frames as u128).saturating_mul(to) / from + 8;
+    let cap = to
+        .saturating_mul(MAX_ADAPTED_SECONDS as u128)
+        .min(MAX_ADAPTED_FRAMES as u128);
+    requested.min(cap) as usize
+}
+
 /// Resample a decoded WAV file to the playback device rate and channel count.
 /// Returns a fresh interleaved buffer suitable for a cpal output callback.
 pub fn adapt_playback(
@@ -94,9 +152,11 @@ pub fn adapt_playback(
     if file_format.sample_rate != device_format.sample_rate {
         let mut resampler =
             LinearResampler::new(file_format.sample_rate, device_format.sample_rate);
-        let frames = mono.len() * device_format.sample_rate as usize
-            / file_format.sample_rate.max(1) as usize
-            + 8;
+        let frames = resampled_frame_count(
+            mono.len(),
+            file_format.sample_rate,
+            device_format.sample_rate,
+        );
         let resampled = resampler.process_vec(&mono, frames);
         mono = resampled;
     }
@@ -105,7 +165,7 @@ pub fn adapt_playback(
 }
 
 fn expand(mono: &[f32], channels: u16) -> Vec<f32> {
-    let mut out = vec![0.0f32; mono.len() * channels.max(1) as usize];
+    let mut out = vec![0.0f32; mono.len().saturating_mul(channels.max(1) as usize)];
     expand_into(mono, channels, &mut out);
     out
 }
@@ -169,6 +229,20 @@ mod tests {
     }
 
     #[test]
+    fn resample_target_is_capped() {
+        assert_eq!(resampled_frame_count(0, 1000, 48000), 8);
+        assert_eq!(resampled_frame_count(48000, 48000, 48000), 48008);
+        assert_eq!(
+            resampled_frame_count(usize::MAX / 2, 1, 768_000),
+            MAX_ADAPTED_FRAMES
+        );
+        assert_eq!(
+            resampled_frame_count(1_000_000, 1, 1000),
+            1000 * MAX_ADAPTED_SECONDS as usize
+        );
+    }
+
+    #[test]
     fn prepare_output_without_resampling_expands_mono() {
         let mono = [0.5f32, -0.5];
         let mut resampler = LinearResampler::new(48000, 48000);
@@ -206,5 +280,69 @@ mod tests {
         );
         assert!(n > 0 && n <= output.len());
         assert!(output[..n].iter().all(|v| *v > 0.2 && *v < 0.3));
+    }
+
+    #[test]
+    fn input_frames_at_equal_rates_is_one_to_one() {
+        assert_eq!(input_frames_for_output(0, 48000, 48000, 8192), (0, 0));
+        assert_eq!(input_frames_for_output(256, 48000, 48000, 8192), (256, 256));
+        assert_eq!(input_frames_for_output(9000, 48000, 48000, 8192), (8192, 8192));
+    }
+
+    #[test]
+    fn input_frames_during_downsampling_requests_more_input() {
+        let (frames, needed) = input_frames_for_output(1000, 48000, 44100, 8192);
+        assert_eq!(frames, 1000);
+        assert_eq!(needed, 1089 + RESAMPLE_INPUT_MARGIN);
+    }
+
+    #[test]
+    fn input_frames_during_upsampling_requests_less_input() {
+        let (frames, needed) = input_frames_for_output(1000, 44100, 48000, 8192);
+        assert_eq!(frames, 1000);
+        assert_eq!(needed, 919 + RESAMPLE_INPUT_MARGIN);
+    }
+
+    #[test]
+    fn input_frames_for_extreme_ratios_stay_within_cap() {
+        for (sr_in, sr_out) in [(1, 48000), (48000, 1), (192000, 8000), (8000, 192000)] {
+            for cap in [0usize, 1, 2, 3, 8, 64, 8192] {
+                let (frames, needed) = input_frames_for_output(100_000, sr_in, sr_out, cap);
+                assert!(needed <= cap, "{sr_in}->{sr_out} cap {cap}: {needed}");
+                assert!(frames <= 100_000);
+                if frames > 0 {
+                    assert!(needed > 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn input_frames_cap_is_the_largest_affordable_chunk() {
+        let cap = 256;
+        let (frames, needed) = input_frames_for_output(10_000, 48000, 44100, cap);
+        assert!(frames > 0 && frames < 10_000);
+        assert!(needed <= cap);
+        let (next_frames, next_needed) =
+            input_frames_for_output(10_000 - frames, 48000, 44100, cap);
+        assert!(next_frames > 0);
+        assert!(next_needed <= cap);
+        let needed_for_one_more = ((frames + 1) * 48000).div_ceil(44100) + RESAMPLE_INPUT_MARGIN;
+        assert!(
+            needed_for_one_more > cap,
+            "chunk {frames} should be maximal for cap {cap}"
+        );
+    }
+
+    #[test]
+    fn input_frames_needed_is_monotonic() {
+        for (sr_in, sr_out) in [(48000, 44100), (44100, 48000), (192000, 8000), (8000, 192000)] {
+            let mut previous = 0;
+            for n in [1usize, 2, 7, 100, 1000] {
+                let (_, needed) = input_frames_for_output(n, sr_in, sr_out, 1 << 20);
+                assert!(needed >= previous, "{sr_in}->{sr_out} n {n}");
+                previous = needed;
+            }
+        }
     }
 }

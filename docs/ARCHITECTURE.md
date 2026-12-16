@@ -40,8 +40,8 @@ count, which produced time stretching whenever the devices disagreed.
 `LinearResampler` keeps a fractional read position and unconsumed source
 samples between callbacks. It never clamps the position when a source block is
 short, so its output is identical whether audio arrives as one block or many.
-Anti-alias filtering on extreme downsampling is not implemented; document any
-new limitations here.
+Anti-alias filtering (a 31-tap Hann-windowed sinc) is enabled automatically when
+downsampling; document any new limitations here.
 
 ### Latency
 
@@ -61,7 +61,10 @@ would attach to the wrong effect.
 implementations live in `aurivo-dsp/src/pipeline.rs`. Effects that cache their
 own sample rate are constructed when the engine starts.
 
-The limiter is the final stage and clamps the master output to 0.98.
+The limiter is the final stage and clamps the master output to 0.98. It is
+zero-latency by default; an optional look-ahead window
+(`PeakLimiter::set_lookahead_ms`, forwarded by `EffectChain`) trades latency for
+gentler gain reduction.
 
 ### Runtime registry
 
@@ -142,7 +145,3 @@ the spectrum uses `requestAnimationFrame`.
 ## 9. Deliberate non-goals
 
 - No plugin host (CLAP/VST) in this phase.
-- No external MIDI device backend in the engine. MIDI parsing and routing are
-  transport-agnostic (`midi.rs`); a platform backend only has to feed raw bytes.
-- No look-ahead limiter in the default chain. `aurivo-dsp::mastering` contains
-  one, but the chain's final `limiter` stage is feed-forward with a ceiling.

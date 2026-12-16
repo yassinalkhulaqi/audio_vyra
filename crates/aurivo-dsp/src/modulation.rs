@@ -6,6 +6,15 @@ use crate::rt_param::{try_snapshot, try_update, RtParam};
 use crate::validate::{safe_rate_hz, safe_unit};
 use std::sync::{Arc, Mutex};
 
+#[inline]
+fn finite(x: f32) -> f32 {
+    if x.is_finite() {
+        x
+    } else {
+        0.0
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ModulationParams {
     pub mode: i32,
@@ -49,7 +58,7 @@ impl Modulation {
             write: 0,
             phase: 0.0,
             allpass: vec![0.0; 4],
-            sample_rate: sample_rate as f32,
+            sample_rate: (sample_rate as f32).max(1.0),
             params: RtParam::new(Arc::new(Mutex::new(params.clone())), params),
             bypass: false,
         }
@@ -73,7 +82,7 @@ impl Modulation {
 
             allpass: vec![0.0; 4],
 
-            sample_rate: sample_rate as f32,
+            sample_rate: (sample_rate as f32).max(1.0),
 
             params: RtParam::new(handle, params),
 
@@ -130,10 +139,13 @@ impl Modulation {
         let wet_mix = if is_vibrato { 1.0 } else { mix };
 
         for sample in samples.iter_mut() {
-            let input = *sample;
+            let input = finite(*sample);
             self.phase += phase_step;
             if self.phase >= 1.0 {
                 self.phase -= 1.0;
+            }
+            if !self.phase.is_finite() {
+                self.phase = 0.0;
             }
             let lfo = (std::f32::consts::TAU * self.phase).sin();
 
@@ -141,8 +153,8 @@ impl Modulation {
                 let coeff = 0.5 + 0.5 * depth * lfo;
                 let mut y = input;
                 for state in self.allpass.iter_mut() {
-                    let out = coeff * y + *state;
-                    *state = y - coeff * out;
+                    let out = finite(coeff * y + *state);
+                    *state = finite(y - coeff * out);
                     y = out;
                 }
                 y
@@ -155,9 +167,9 @@ impl Modulation {
                 let delay_ms = (base_ms + mod_ms).max(0.5);
                 let delay = ((delay_ms * self.sample_rate / 1000.0) as usize).clamp(1, len - 1);
                 let read = (self.write + len - delay) % len;
-                let delayed = self.buffer[read];
+                let delayed = finite(self.buffer[read]);
                 let stored = if mode == 1 {
-                    input + feedback * delayed
+                    finite(input + feedback * delayed)
                 } else {
                     input
                 };
@@ -166,7 +178,7 @@ impl Modulation {
                 delayed
             };
 
-            *sample = (1.0 - wet_mix) * input + wet_mix * wet;
+            *sample = finite((1.0 - wet_mix) * input + wet_mix * wet);
         }
     }
 }
