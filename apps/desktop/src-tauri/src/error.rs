@@ -41,6 +41,7 @@ impl From<AurivoError> for CommandError {
             }
             AurivoError::InvalidConfig(message) => Self::Internal(message),
             AurivoError::Io(error) => Self::Io(error.to_string()),
+            other => Self::Internal(other.to_string()),
         }
     }
 }

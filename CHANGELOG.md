@@ -5,9 +5,42 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ## [Unreleased]
 
+### Release hardening
+
+- Real-time safety: the parametric EQ uses fixed-capacity storage and no
+  longer allocates on the audio thread; the band count is capped.
+- Non-finite input is sanitised at every DSP processor entry, so one NaN/Inf
+  sample can no longer poison feedback state permanently; the compressor gain
+  curve is overflow-safe for extreme finite input.
+- WAV decoding validates sample rates, caps decoded length, sanitises float
+  samples and validates chunk sizes; WAV writing uses checked arithmetic.
+- The resampler output feed requests the correct number of input samples when
+  input and output rates differ.
+- Gain handles survive sample-rate rebuilds, so input gain keeps working
+  after the stream starts.
+- Output gain and LFO rate/phase are validated and clamped.
+- State has a schema version and serde defaults; a corrupt config is
+  quarantined as `config.json.bak-<timestamp>` instead of being silently
+  discarded and overwritten.
+- MIDI learn now creates a real binding, duplicate effect names are rejected,
+  control-thread parameter writes are no longer lost under contention, and
+  automation base values are tracked correctly.
+- Recordings are saved atomically (temp file + rename) outside the audio lock.
+- Factory preset installation no longer overwrites edited presets.
+- Desktop security: strict CSP enabled, macOS microphone usage description
+  and audio-input entitlement added, and path validation rejects Windows
+  reserved names/alternate data streams and canonicalises to prevent symlink
+  escapes.
+- Heavy Tauri commands run off the UI thread.
+- Frontend: promise rejections are handled, Space no longer toggles the
+  engine while a button is focused, polling pauses when stopped or hidden,
+  preset deletion asks for confirmation, and boot sync restores gain/devices.
+- The workspace declares an MSRV, crates have publish metadata, and the
+  version-bump script is driven by the single root version.
+
 ### Security
 
-- Dependency audit (`cargo audit`): `ringbuf` 0.4.8 -> 0.5.3
+- Dependency audit (`cargo audit`): `ringbuf` 0.4.8 -> 0.6.0
   (RUSTSEC-2026-0293, double free/use-after-free on a panicking `Drop`),
   `serde_json` 1.0.157 (RUSTSEC-2026-0649/0650/0659), `url` 2.5.9
   (RUSTSEC-2026-0592) and `cookie` 0.18.4 (RUSTSEC-2026-0594). No

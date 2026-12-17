@@ -1,6 +1,14 @@
+//! Shared types for the AURIVO workspace: configuration, device info,
+//! level metering and the common error type.
+//!
+//! This crate is dependency-light by design (serde + thiserror) so every
+//! other crate can depend on it without pulling in audio or OS libraries.
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// Error type shared across the workspace.
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum AurivoError {
     #[error("audio device not found: {0}")]
@@ -15,6 +23,7 @@ pub enum AurivoError {
 
 pub type Result<T> = std::result::Result<T, AurivoError>;
 
+/// Audio stream configuration: sample rate, channel count and buffer size.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioConfig {
     pub sample_rate: u32,
@@ -32,6 +41,7 @@ impl Default for AudioConfig {
     }
 }
 
+/// Metadata for one input or output device reported by the audio backend.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeviceInfo {
     pub id: String,
@@ -41,6 +51,7 @@ pub struct DeviceInfo {
     pub sample_rates: Vec<u32>,
 }
 
+/// Peak/RMS level reading with a clip flag, as shown by the meters.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LevelMeter {
     pub peak: f32,

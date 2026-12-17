@@ -64,7 +64,10 @@ fn peak_limiter_survives_nan_and_inf_and_still_limits() {
 
     let mut quiet = vec![0.05f32; 4096];
     limiter.process(&mut quiet);
-    assert!(quiet.iter().all(|&s| s.abs() > 0.0), "limiter muted forever");
+    assert!(
+        quiet.iter().all(|&s| s.abs() > 0.0),
+        "limiter muted forever"
+    );
 }
 
 #[test]

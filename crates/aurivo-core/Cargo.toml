@@ -3,6 +3,12 @@ name = "aurivo-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+description = "Shared state, configuration and error types for the AURIVO real-time audio engine."
+repository = "https://github.com/yassinalkhulaqi/audio_vyra"
+keywords = ["audio", "configuration", "serde"]
+categories = ["multimedia::audio"]
+readme = "../../README.md"
 
 [dependencies]
 serde.workspace = true

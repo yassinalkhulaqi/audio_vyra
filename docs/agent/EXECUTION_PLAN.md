@@ -1,5 +1,7 @@
 # Execution plan
 
+> Historical snapshot - may be outdated; see the repository root for current status.
+
 Autonomous completion pass over AURIVO. This file is the durable plan; status
 lives in [`EXECUTION_STATUS.md`](EXECUTION_STATUS.md) and the findings that
 drive it in [`ARCHITECTURE_AUDIT.md`](ARCHITECTURE_AUDIT.md) and

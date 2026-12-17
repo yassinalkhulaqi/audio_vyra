@@ -74,7 +74,10 @@ fn recorder_never_allocates_past_its_capacity() {
     rec.push(&[0.2; 5]);
     assert_eq!(rec.sample_count(), capacity);
     assert_eq!(rec.dropped(), 4);
-    assert!(!rec.is_recording(), "recording stops when the buffer is full");
+    assert!(
+        !rec.is_recording(),
+        "recording stops when the buffer is full"
+    );
     assert_eq!(
         rec.reserved_capacity(),
         capacity,
@@ -282,14 +285,7 @@ fn wav_reader_rejects_excessive_length() {
 
 #[test]
 fn wav_reader_sanitizes_non_finite_float_samples() {
-    let values = [
-        f32::NAN,
-        f32::INFINITY,
-        f32::NEG_INFINITY,
-        1e30,
-        -1e30,
-        0.5,
-    ];
+    let values = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30, -1e30, 0.5];
     let mut data = Vec::new();
     for value in values {
         data.extend_from_slice(&value.to_bits().to_le_bytes());
@@ -334,7 +330,9 @@ fn wav_reader_decodes_wave_format_extensible() {
     bytes.extend_from_slice(&16u16.to_le_bytes());
     bytes.extend_from_slice(&0u32.to_le_bytes());
     // PCM subformat GUID.
-    bytes.extend_from_slice(&[1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71]);
+    bytes.extend_from_slice(&[
+        1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71,
+    ]);
     bytes.extend_from_slice(b"data");
     bytes.extend_from_slice(&4u32.to_le_bytes());
     bytes.extend_from_slice(&16384i16.to_le_bytes());

@@ -1,4 +1,7 @@
 // Update every version string in the workspace.
+// The root Cargo.toml is the single source of truth: the crates inherit
+// [workspace.package] version, and the internal path dependencies carry the
+// same version so the crates stay publishable.
 // Usage: node scripts/version-bump.mjs 0.2.0
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -13,19 +16,28 @@ if (!/^\d+\.\d+\.\d+$/.test(version || '')) {
   process.exit(1);
 }
 
+// Each entry: file, replacement function. Only the version strings are
+// touched - never dependency version requirements.
 const files = [
-  'apps/desktop/src-tauri/tauri.conf.json',
-  'crates/aurivo-core/Cargo.toml',
-  'crates/aurivo-dsp/Cargo.toml',
-  'crates/aurivo-audio-engine/Cargo.toml',
-  'apps/desktop/src-tauri/Cargo.toml',
+  {
+    path: 'Cargo.toml',
+    replace: (text) =>
+      text
+        // [workspace.package] version = "..."
+        .replace(/(\[workspace\.package\][\s\S]*?\nversion\s*=\s*)"\d+\.\d+\.\d+"/, `$1"${version}"`)
+        // internal path dependencies: aurivo-core = { version = "...", path = ... }
+        .replace(/(aurivo-(?:core|dsp|audio-engine)\s*=\s*\{[^}]*?version\s*=\s*)"\d+\.\d+\.\d+"/g, `$1"${version}"`),
+  },
+  {
+    path: 'apps/desktop/src-tauri/tauri.conf.json',
+    replace: (text) => text.replace(/"version":\s*"\d+\.\d+\.\d+"/, `"version": "${version}"`),
+  },
 ];
 
-for (const relative of files) {
+for (const { path: relative, replace } of files) {
   const path = join(root, relative);
   const text = readFileSync(path, 'utf8');
-  const updated = text.replace(/version\s*=\s*"\d+\.\d+\.\d+"/g, `version = "${version}"`)
-    .replace(/"version":\s*"\d+\.\d+\.\d+"/g, `"version": "${version}"`);
+  const updated = replace(text);
   if (updated === text) {
     console.warn(`no version found in ${relative}`);
     continue;

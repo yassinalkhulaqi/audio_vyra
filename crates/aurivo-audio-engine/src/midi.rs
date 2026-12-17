@@ -12,6 +12,7 @@
 use crate::control::{ControlMap, ControlMessage, ControlSource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MidiEvent {
     NoteOn {
         channel: u8,

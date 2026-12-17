@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 pub const MAX_EQ_BANDS: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EqFilterKind {
     Peaking,
     LowShelf,

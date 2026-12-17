@@ -430,7 +430,10 @@ async fn install_factory_presets(
     run_blocking(move || Ok(presets::install_factory(&user_dir(&app, &dir)?)?)).await?
 }
 #[tauri::command]
-async fn export_presets(app: AppHandle, dir: String) -> Result<presets::PresetBundle, CommandError> {
+async fn export_presets(
+    app: AppHandle,
+    dir: String,
+) -> Result<presets::PresetBundle, CommandError> {
     run_blocking(move || Ok(presets::export_bundle(&user_dir(&app, &dir)?)?)).await?
 }
 #[tauri::command]
@@ -440,8 +443,14 @@ async fn import_presets(
     bundle: presets::PresetBundle,
     overwrite: bool,
 ) -> Result<usize, CommandError> {
-    run_blocking(move || Ok(presets::import_bundle(&user_dir(&app, &dir)?, &bundle, overwrite)?))
-        .await?
+    run_blocking(move || {
+        Ok(presets::import_bundle(
+            &user_dir(&app, &dir)?,
+            &bundle,
+            overwrite,
+        )?)
+    })
+    .await?
 }
 #[tauri::command]
 async fn export_presets_to_file(

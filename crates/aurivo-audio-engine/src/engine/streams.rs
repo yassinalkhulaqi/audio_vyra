@@ -167,10 +167,8 @@ impl AudioEngine {
                                     Ordering::Relaxed,
                                     |v| Some(v.saturating_sub(got as u32)),
                                 );
-                                latency.report(
-                                    buffered_samples.load(Ordering::Relaxed) as usize,
-                                    sr,
-                                );
+                                latency
+                                    .report(buffered_samples.load(Ordering::Relaxed) as usize, sr);
                                 prepare_output_frames(
                                     &mono_in[..got],
                                     &mut r,

@@ -1,5 +1,7 @@
 # Pull request / remote branch audit
 
+> Historical snapshot - may be outdated; see the repository root for current status.
+
 `gh` is not installed in this environment, so GitHub PR metadata (review
 state, checks, open/closed) could not be queried. The snapshot's "19 PRs"
 matches the 19 remote branches not merged into `origin/main`; each was

@@ -1,5 +1,7 @@
 # Execution status
 
+> Historical snapshot - may be outdated; see the repository root for current status.
+
 Updated as work completes. Gates are only marked PASS after an actual run on
 this host (Ubuntu 24.04, Rust 1.100.1).
 

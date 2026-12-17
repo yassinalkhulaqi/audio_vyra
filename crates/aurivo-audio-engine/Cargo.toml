@@ -3,6 +3,12 @@ name = "aurivo-audio-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+description = "Real-time audio engine for AURIVO: cpal streams, effect chain, MIDI and state."
+repository = "https://github.com/yassinalkhulaqi/audio_vyra"
+keywords = ["audio", "cpal", "midi", "real-time"]
+categories = ["multimedia::audio"]
+readme = "../../README.md"
 
 [dependencies]
 aurivo-core.workspace = true

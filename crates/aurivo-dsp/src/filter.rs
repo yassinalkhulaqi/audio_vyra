@@ -2,6 +2,7 @@ use crate::denormal::flush;
 use crate::validate::{safe_frequency, safe_q};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BiquadType {
     LowPass,
     HighPass,

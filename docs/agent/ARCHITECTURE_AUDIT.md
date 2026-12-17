@@ -1,5 +1,7 @@
 # Architecture audit
 
+> Historical snapshot - may be outdated; see the repository root for current status.
+
 Evidence-based review of the repository at `main` (d7b5397). Sized at 76 Rust
 files (~14.1k lines) plus a 958-line plain-JS/CSS/HTML frontend.
 

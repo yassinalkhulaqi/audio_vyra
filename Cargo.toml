@@ -12,6 +12,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+rust-version = "1.95"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -30,9 +31,9 @@ midir = "0.11"
 ringbuf = "0.6"
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
-aurivo-core = { path = "crates/aurivo-core" }
-aurivo-dsp = { path = "crates/aurivo-dsp" }
-aurivo-audio-engine = { path = "crates/aurivo-audio-engine" }
+aurivo-core = { version = "0.1.0", path = "crates/aurivo-core" }
+aurivo-dsp = { version = "0.1.0", path = "crates/aurivo-dsp" }
+aurivo-audio-engine = { version = "0.1.0", path = "crates/aurivo-audio-engine" }
 
 [profile.release]
 lto = "thin"

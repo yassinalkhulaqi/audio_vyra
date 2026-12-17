@@ -39,8 +39,13 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME#v}"
           config=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          workspace=$(sed -n '/\[workspace\.package\]/,/^\[/p' Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p')
           if [ "$tag" != "$config" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match tauri.conf.json version $config"
+            exit 1
+          fi
+          if [ "$tag" != "$workspace" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match workspace Cargo.toml version $workspace"
             exit 1
           fi
       - name: Format

@@ -8,6 +8,7 @@
 use crate::validate::safe_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum LfoShape {
     #[default]
     Sine,
@@ -158,6 +159,7 @@ impl Lfo {
 
 /// Musical division used when an LFO follows a tempo instead of free Hz.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum BpmDivision {
     Whole,
     Half,

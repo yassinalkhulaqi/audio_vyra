@@ -286,7 +286,10 @@ mod tests {
     fn input_frames_at_equal_rates_is_one_to_one() {
         assert_eq!(input_frames_for_output(0, 48000, 48000, 8192), (0, 0));
         assert_eq!(input_frames_for_output(256, 48000, 48000, 8192), (256, 256));
-        assert_eq!(input_frames_for_output(9000, 48000, 48000, 8192), (8192, 8192));
+        assert_eq!(
+            input_frames_for_output(9000, 48000, 48000, 8192),
+            (8192, 8192)
+        );
     }
 
     #[test]
@@ -336,7 +339,12 @@ mod tests {
 
     #[test]
     fn input_frames_needed_is_monotonic() {
-        for (sr_in, sr_out) in [(48000, 44100), (44100, 48000), (192000, 8000), (8000, 192000)] {
+        for (sr_in, sr_out) in [
+            (48000, 44100),
+            (44100, 48000),
+            (192000, 8000),
+            (8000, 192000),
+        ] {
             let mut previous = 0;
             for n in [1usize, 2, 7, 100, 1000] {
                 let (_, needed) = input_frames_for_output(n, sr_in, sr_out, 1 << 20);

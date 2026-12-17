@@ -1,3 +1,10 @@
+//! Pure DSP building blocks for AURIVO: filters, dynamics, time-based
+//! effects, mastering meters and automation primitives.
+//!
+//! No I/O or OS dependencies belong in this crate (see ADR-001). Effects are
+//! written for real-time use: parameter updates go through shared atomics or
+//! `try_lock`, and processing never blocks or allocates on the audio path.
+
 pub mod analysis;
 pub mod automation;
 pub mod compressor;

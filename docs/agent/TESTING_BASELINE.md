@@ -1,5 +1,7 @@
 # Testing baseline
 
+> Historical snapshot - may be outdated; see the repository root for current status.
+
 Recorded before any change, on `main` (d7b5397), Ubuntu 24.04, Rust 1.100.1.
 
 ## Commands and results

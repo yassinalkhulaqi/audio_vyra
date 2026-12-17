@@ -1,3 +1,10 @@
+//! Real-time audio engine for AURIVO: cpal streams, the effect chain,
+//! MIDI routing, recording and persisted application state.
+//!
+//! The audio callbacks never block or allocate: shared state is reached
+//! through preallocated buffers, atomics and `try_lock`, while the control
+//! side (UI/CLI threads) may use blocking locks.
+
 pub mod audio_path;
 pub mod chain;
 pub mod channels;

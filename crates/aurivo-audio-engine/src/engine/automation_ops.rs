@@ -92,6 +92,8 @@ impl AudioEngine {
                         Some(BpmDivision::Eighth) => 3,
                         Some(BpmDivision::Sixteenth) => 4,
                         Some(BpmDivision::DottedEighth) => 5,
+                        // Unknown future divisions fall back to free-rate -1.
+                        Some(_) => -1,
                     };
                     (route.target.clone(), division, route.lfo.rate())
                 })

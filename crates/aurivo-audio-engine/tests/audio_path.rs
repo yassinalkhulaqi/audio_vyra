@@ -81,7 +81,11 @@ fn playback_adapts_high_channel_count_to_mono() {
 #[test]
 fn playback_target_stays_bounded_for_extreme_rate_ratios() {
     let samples = vec![0.5f32; 4800];
-    let adapted = adapt_playback(&samples, StreamFormat::new(1, 1), StreamFormat::new(1000, 1));
+    let adapted = adapt_playback(
+        &samples,
+        StreamFormat::new(1, 1),
+        StreamFormat::new(1000, 1),
+    );
     assert!(!adapted.is_empty());
     assert!(adapted.len() <= MAX_ADAPTED_FRAMES);
     assert!(adapted.len() <= 1000 * MAX_ADAPTED_SECONDS as usize);
@@ -153,7 +157,12 @@ fn run_streaming(
             offset += n;
         }
     }
-    (produced, resampler.dropped(), resampler.pending_len(), consumed)
+    (
+        produced,
+        resampler.dropped(),
+        resampler.pending_len(),
+        consumed,
+    )
 }
 
 #[test]
@@ -167,8 +176,15 @@ fn streaming_resample_keeps_up_in_both_directions() {
         let (produced, dropped, pending, consumed) =
             run_streaming(&signal, rate_in, rate_out, chunk, blocks);
         assert_eq!(dropped, 0, "{rate_in}->{rate_out} dropped input");
-        assert!(pending < 64, "{rate_in}->{rate_out} pending grew to {pending}");
-        assert_eq!(produced.len(), blocks * chunk * 2, "{rate_in}->{rate_out} starved");
+        assert!(
+            pending < 64,
+            "{rate_in}->{rate_out} pending grew to {pending}"
+        );
+        assert_eq!(
+            produced.len(),
+            blocks * chunk * 2,
+            "{rate_in}->{rate_out} starved"
+        );
 
         let mut reference = LinearResampler::new(rate_in, rate_out);
         if rate_in > rate_out {

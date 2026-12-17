@@ -3,6 +3,12 @@ name = "aurivo-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+description = "Command-line tools for AURIVO presets, state and WAV inspection."
+repository = "https://github.com/yassinalkhulaqi/audio_vyra"
+keywords = ["audio", "cli", "presets"]
+categories = ["command-line-utilities", "multimedia::audio"]
+readme = "../../README.md"
 
 [dependencies]
 aurivo-audio-engine.workspace = true

@@ -10,7 +10,10 @@ Every path supplied by the UI goes through `apps/desktop/src-tauri/src/paths.rs`
 - absolute paths are rejected,
 - parent-directory traversal (`..`) is rejected,
 - only normal path components are accepted,
-- resolved paths must remain under the app config directory.
+- resolved paths must remain under the app config directory (re-checked
+  against the canonical root so a symlink cannot escape),
+- Windows reserved device names (`CON`, `NUL`, `COM1`, ...) and alternate
+  data streams (`file.wav:stream`) are rejected.
 
 This covers recording/playback files, the preset directory and preset bundle
 files (`resolve_under`), and bundle file names, which are additionally
@@ -23,8 +26,9 @@ app directory only.
 
 Config, preset and preset-bundle writes all go through
 `paths::atomic_write`: a temporary file in the same directory followed by
-`fs::rename`. A crash during a write leaves the previous file intact.
-Temporary files are removed if the rename fails.
+`fs::rename`. Saved recordings use the same temp-file + rename scheme. A crash
+during a write leaves the previous file intact. Temporary files are removed if
+the rename fails.
 
 ## Input validation
 
@@ -39,11 +43,13 @@ Temporary files are removed if the rename fails.
 
 ## WebView
 
-`withGlobalTauri` is enabled because the UI has no npm package. The Content
-Security Policy is currently disabled (`csp: null`) to allow the inline
-stylesheet and script. The UI never evaluates remote content, and dynamic
+`withGlobalTauri` is enabled because the UI has no npm package. A strict
+Content Security Policy is enforced (`default-src 'self'`, external scripts
+only, `style-src 'self' 'unsafe-inline'` for style attributes), with
+`freezePrototype` enabled. The UI never evaluates remote content, and dynamic
 option lists are built with `document.createElement` and `textContent` rather
-than `innerHTML`.
+than `innerHTML`. On macOS the app declares `NSMicrophoneUsageDescription`
+and the `com.apple.security.device.audio-input` entitlement.
 
 ## Dependency auditing
 
@@ -55,8 +61,11 @@ cargo install cargo-audit --locked
 cargo audit
 ```
 
-Known unfixable advisories (unmaintained or unsound transitive crates pulled in
-by the Tauri/GTK stack) are reviewed rather than ignored.
+Last verified: 2026-12-17 with cargo-audit 0.23.0 against the RustSec advisory
+database (420 dependencies): no vulnerabilities and no warnings. The yanked
+`pin-project-lite` 0.2.17 was updated to 0.2.19. If an advisory without a
+compatible fix ever reappears, it is recorded here and ignored in `audit.toml`
+with a justification rather than silently dropped.
 
 ## Reporting a security issue
 
