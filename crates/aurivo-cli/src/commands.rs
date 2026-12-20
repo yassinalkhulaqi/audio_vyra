@@ -1,6 +1,6 @@
 //! Command-line dispatcher.
 
-use crate::{preset, state, wav};
+use crate::{preset, render, state, wav};
 
 const HELP: &str = "aurivo — AURIVO diagnostics\n\n\
 Commands:\n\
@@ -10,6 +10,7 @@ Commands:\n\
   state check <file.json>        List expected AppState fields\n\
   state diff <a.json> <b.json>   Show changed fields between snapshots\n\
   wav info <file.wav>            Print WAV header information\n\
+  render <in.wav> <state.json> <out.wav>  Render a WAV through a saved state\n\
   effects                        List the default effect chain\n\
   help                           Show this message\n";
 
@@ -63,6 +64,19 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 "info" => println!("{}", wav::describe(path)?),
                 _ => return Err(format!("unknown wav subcommand '{sub}'")),
             }
+            Ok(())
+        }
+        Some("render") => {
+            let input = args.get(1).ok_or_else(|| {
+                "usage: aurivo render <in.wav> <state.json> <out.wav>".to_string()
+            })?;
+            let state_path = args.get(2).ok_or_else(|| {
+                "usage: aurivo render <in.wav> <state.json> <out.wav>".to_string()
+            })?;
+            let output = args.get(3).ok_or_else(|| {
+                "usage: aurivo render <in.wav> <state.json> <out.wav>".to_string()
+            })?;
+            println!("{}", render::render(input, state_path, output)?);
             Ok(())
         }
         Some("effects") => {
