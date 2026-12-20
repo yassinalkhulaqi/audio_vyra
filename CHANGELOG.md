@@ -7,6 +7,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Recording latency compensation is now end-to-end: stopping a take freezes
+  the buffered-latency estimate as a sample offset and saving trims it from
+  the front of the file, so the recording lines up with what was monitored.
+  The UI shows the applied offset.
 - Deterministic property-style tests for `AppState` round-trips in
   `aurivo-audio-engine` (`tests/state_property.rs`, no new dependencies):
   hundreds of hostile states per property assert that `state()` output is
