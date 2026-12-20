@@ -372,6 +372,7 @@ function boot() {
         enabled: s.enabled,
         chain: s.chain,
         eq_bands: s.eq_bands,
+        automation: await invoke('automation_state'),
       };
       const dir = prDir();
       try { await invoke('save_preset', { dir, preset }); refreshPresets(); toast('Preset saved', 'ok'); }
@@ -394,6 +395,7 @@ function boot() {
         const p = await invoke('load_preset', { dir: prDir(), name });
         await invoke('apply_preset', { preset: p });
         await syncAll();
+        await refreshAutomation();
         document.getElementById('pr_info').textContent = 'Loaded ' + p.name;
       } catch(e) { toast('Load failed: ' + errorText(e)); }
     };
@@ -618,19 +620,31 @@ function boot() {
       }
     });
     async function refreshAutomation() {
-      const routes = await invoke('automation_routes');
+      const snapshot = await invoke('automation_state');
+      const routes = snapshot.routes || [];
       const box = document.getElementById('auto_list');
       if (!routes.length) { box.textContent = 'No routes'; return; }
       box.textContent = '';
-      for (const [target, shape, rate, depth, enabled] of routes) {
+      for (const route of routes) {
         const row = document.createElement('div');
         row.className = 'row';
         const label = document.createElement('span');
-        label.textContent = target + ' · ' + rate.toFixed(2) + ' Hz · ±' + depth.toFixed(1) + (enabled ? '' : ' (off)');
+        label.textContent = route.target + ' · ' + route.rate_hz.toFixed(2) + ' Hz · ±' + route.depth.toFixed(1) + (route.enabled ? '' : ' (off)');
+        const phase = document.createElement('input');
+        phase.type = 'number';
+        phase.min = 0; phase.max = 0.95; phase.step = 0.05;
+        phase.value = route.phase.toFixed(2);
+        phase.title = 'LFO phase (0-1)';
+        phase.setAttribute('aria-label', 'LFO phase for ' + route.target);
+        phase.style.width = '4.5em';
+        phase.onchange = async () => {
+          await invoke('set_automation_phase', { target: route.target, phase: parseFloat(phase.value) || 0 });
+          refreshAutomation();
+        };
         const remove = document.createElement('button');
         remove.textContent = '\u00d7';
-        remove.onclick = async () => { await invoke('remove_automation', { target }); refreshAutomation(); };
-        row.append(label, remove);
+        remove.onclick = async () => { await invoke('remove_automation', { target: route.target }); refreshAutomation(); };
+        row.append(label, phase, remove);
         box.appendChild(row);
       }
     }

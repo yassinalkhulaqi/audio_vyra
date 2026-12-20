@@ -25,6 +25,7 @@ impl AudioEngine {
         s.pitch_semitones = self.pitch_semitones();
         s.eq_bands = self.eq_bands();
         s.vocal = [v.0 as f32, v.1, v.2, v.3, v.4];
+        s.automation = self.automation_state();
         s
     }
 
@@ -61,5 +62,6 @@ impl AudioEngine {
         }
         let v = &s.vocal;
         self.set_vocal(v[0] as i32, v[1], v[2], v[3], v[4]);
+        self.apply_automation_state(&s.automation);
     }
 }

@@ -161,6 +161,7 @@ fn preset_to_state(p: &Preset) -> AppState {
     if !p.eq_bands.is_empty() {
         s.eq_bands = p.eq_bands.clone();
     }
+    s.automation = p.automation.clone();
     s
 }
 
@@ -543,6 +544,16 @@ fn send_control(
 fn automation_routes(state: State<'_, Mutex<AudioEngine>>) -> Vec<(String, i32, f32, f32, bool)> {
     lock_engine(&state).automation_routes()
 }
+
+#[tauri::command]
+fn automation_state(state: State<'_, Mutex<AudioEngine>>) -> aurivo_audio_engine::AutomationState {
+    lock_engine(&state).automation_state()
+}
+
+#[tauri::command]
+fn set_automation_phase(state: State<'_, Mutex<AudioEngine>>, target: String, phase: f32) -> bool {
+    lock_engine(&state).set_automation_phase(&target, phase)
+}
 #[tauri::command]
 fn add_automation(
     state: State<'_, Mutex<AudioEngine>>,
@@ -722,6 +733,8 @@ fn main() {
             default_paths,
             parameter_schema,
             automation_routes,
+            automation_state,
+            set_automation_phase,
             add_automation,
             remove_automation,
             clear_automation,

@@ -6,6 +6,122 @@ use crate::EqBandInfo;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Maximum number of automation routes kept in a state snapshot.
+pub const MAX_AUTOMATION_ROUTES: usize = 16;
+
+/// Serializable snapshot of one automation route.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutomationRouteState {
+    pub target: String,
+    pub shape: i32,
+    pub rate_hz: f32,
+    pub depth: f32,
+    pub phase: f32,
+    pub enabled: bool,
+    /// `-1` free-running, `0..=5` Whole..DottedEighth.
+    pub bpm_division: i32,
+}
+
+impl Default for AutomationRouteState {
+    fn default() -> Self {
+        Self {
+            target: "gain_db".into(),
+            shape: 0,
+            rate_hz: 1.0,
+            depth: 0.5,
+            phase: 0.0,
+            enabled: true,
+            bpm_division: -1,
+        }
+    }
+}
+
+impl AutomationRouteState {
+    fn sanitized(&self, bpm: f32) -> Self {
+        let bpm_division = if (-1..=5).contains(&self.bpm_division) {
+            self.bpm_division
+        } else {
+            -1
+        };
+        // A tempo-synced route derives its rate from the tempo and division;
+        // keep the stored rate consistent so snapshots round-trip exactly.
+        let rate_hz = match aurivo_dsp::BpmDivision::from_index(bpm_division) {
+            Some(division) => (bpm / 60.0 / division.beats()).clamp(0.01, 40.0),
+            None if self.rate_hz.is_finite() => self.rate_hz.clamp(0.01, 40.0),
+            None => 1.0,
+        };
+        Self {
+            target: sanitize_target(&self.target),
+            shape: if (0..=4).contains(&self.shape) {
+                self.shape
+            } else {
+                0
+            },
+            rate_hz,
+            depth: if self.depth.is_finite() {
+                self.depth.clamp(0.0, 100.0)
+            } else {
+                0.0
+            },
+            phase: if self.phase.is_finite() {
+                let wrapped = self.phase.rem_euclid(1.0);
+                if wrapped >= 1.0 {
+                    0.0
+                } else {
+                    wrapped
+                }
+            } else {
+                0.0
+            },
+            enabled: self.enabled,
+            bpm_division,
+        }
+    }
+}
+
+fn sanitize_target(target: &str) -> String {
+    target
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(64)
+        .collect()
+}
+
+/// Serializable snapshot of the automation bank: shared tempo plus routes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutomationState {
+    pub bpm: f32,
+    pub routes: Vec<AutomationRouteState>,
+}
+
+impl Default for AutomationState {
+    fn default() -> Self {
+        Self {
+            bpm: 120.0,
+            routes: Vec::new(),
+        }
+    }
+}
+
+impl AutomationState {
+    pub fn sanitized(&self) -> Self {
+        let bpm = if self.bpm.is_finite() {
+            self.bpm.clamp(20.0, 300.0)
+        } else {
+            120.0
+        };
+        Self {
+            bpm,
+            routes: self
+                .routes
+                .iter()
+                .take(MAX_AUTOMATION_ROUTES)
+                .map(|route| route.sanitized(bpm))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppState {
     pub input_gain_db: f32,
@@ -20,6 +136,9 @@ pub struct AppState {
     pub pitch_semitones: f32,
     pub eq_bands: Vec<EqBandInfo>,
     pub vocal: [f32; 5],
+    /// Automation tempo and routes; older configs and presets omit it.
+    #[serde(default)]
+    pub automation: AutomationState,
 }
 
 impl Default for AppState {
@@ -55,6 +174,7 @@ impl Default for AppState {
             pitch_semitones: 0.0,
             eq_bands: Vec::new(),
             vocal: [0.0, 40.0, 0.0, 0.6, 0.6],
+            automation: AutomationState::default(),
         }
     }
 }
@@ -116,6 +236,7 @@ impl AppState {
                 clamp("vocal_depth", self.vocal[3]),
                 clamp("vocal_mix", self.vocal[4]),
             ],
+            automation: self.automation.sanitized(),
         }
     }
 }

@@ -6,7 +6,9 @@
 //! asserted on each case. Failures report the seed and the field, so a case is
 //! always reproducible.
 
-use aurivo_audio_engine::{params, AppState, AudioEngine, EqBandInfo};
+use aurivo_audio_engine::{
+    params, AppState, AudioEngine, AutomationRouteState, AutomationState, EqBandInfo,
+};
 use std::collections::BTreeMap;
 
 const SEEDS: u64 = 400;
@@ -183,6 +185,38 @@ fn gen_band(rng: &mut PropRng) -> EqBandInfo {
     }
 }
 
+fn gen_route(rng: &mut PropRng) -> AutomationRouteState {
+    AutomationRouteState {
+        target: gen_string(rng),
+        shape: match rng.below(10) {
+            0 => i32::MIN,
+            1 => i32::MAX,
+            _ => (rng.bits() % 7) as i32 - 1,
+        },
+        rate_hz: rng.any_f32(),
+        depth: rng.any_f32(),
+        phase: rng.any_f32(),
+        enabled: rng.boolean(),
+        bpm_division: match rng.below(8) {
+            0 => i32::MIN,
+            1 => i32::MAX,
+            _ => (rng.bits() % 9) as i32 - 2,
+        },
+    }
+}
+
+fn gen_automation(rng: &mut PropRng) -> AutomationState {
+    let count = match rng.below(6) {
+        0 => rng.below(40) as usize,
+        1 => 16,
+        _ => rng.below(6) as usize,
+    };
+    AutomationState {
+        bpm: rng.any_f32(),
+        routes: (0..count).map(|_| gen_route(rng)).collect(),
+    }
+}
+
 fn gen_state(rng: &mut PropRng) -> AppState {
     let chain = gen_chain(rng);
     let enabled = gen_enabled(rng, &chain);
@@ -203,6 +237,7 @@ fn gen_state(rng: &mut PropRng) -> AppState {
         pitch_semitones: rng.any_f32(),
         eq_bands: (0..band_count).map(|_| gen_band(rng)).collect(),
         vocal: std::array::from_fn(|_| rng.any_f32()),
+        automation: gen_automation(rng),
     }
 }
 
@@ -239,6 +274,35 @@ fn assert_same_observable(a: &AppState, b: &AppState, seed: u64) {
     }
     for (i, (x, y)) in a.vocal.iter().zip(&b.vocal).enumerate() {
         assert_close(&format!("vocal[{i}]"), *x, *y, seed);
+    }
+    assert_close("automation.bpm", a.automation.bpm, b.automation.bpm, seed);
+    assert_eq!(
+        a.automation.routes.len(),
+        b.automation.routes.len(),
+        "seed {seed}: automation route count"
+    );
+    for (i, (x, y)) in a
+        .automation
+        .routes
+        .iter()
+        .zip(&b.automation.routes)
+        .enumerate()
+    {
+        assert_eq!(x.target, y.target, "seed {seed}: automation[{i}].target");
+        assert_eq!(x.shape, y.shape, "seed {seed}: automation[{i}].shape");
+        assert_eq!(x.enabled, y.enabled, "seed {seed}: automation[{i}].enabled");
+        assert_eq!(
+            x.bpm_division, y.bpm_division,
+            "seed {seed}: automation[{i}].bpm_division"
+        );
+        assert_close(
+            &format!("automation[{i}].rate_hz"),
+            x.rate_hz,
+            y.rate_hz,
+            seed,
+        );
+        assert_close(&format!("automation[{i}].depth"), x.depth, y.depth, seed);
+        assert_close(&format!("automation[{i}].phase"), x.phase, y.phase, seed);
     }
     assert_eq!(a.eq_bands.len(), b.eq_bands.len(), "seed {seed}: eq count");
     for (i, (x, y)) in a.eq_bands.iter().zip(&b.eq_bands).enumerate() {
@@ -321,6 +385,47 @@ fn assert_state_valid(s: &AppState, seed: u64) {
         "seed {seed}: bypass map does not match chain"
     );
 
+    assert!(
+        s.automation.bpm.is_finite() && (20.0..=300.0).contains(&s.automation.bpm),
+        "seed {seed}: automation bpm out of range: {}",
+        s.automation.bpm
+    );
+    assert!(
+        s.automation.routes.len() <= 16,
+        "seed {seed}: too many automation routes"
+    );
+    for (i, route) in s.automation.routes.iter().enumerate() {
+        assert!(
+            (0..=4).contains(&route.shape),
+            "seed {seed}: automation[{i}].shape: {}",
+            route.shape
+        );
+        assert!(
+            route.rate_hz.is_finite() && (0.01..=40.0).contains(&route.rate_hz),
+            "seed {seed}: automation[{i}].rate_hz: {}",
+            route.rate_hz
+        );
+        assert!(
+            route.depth.is_finite() && (0.0..=100.0).contains(&route.depth),
+            "seed {seed}: automation[{i}].depth: {}",
+            route.depth
+        );
+        assert!(
+            route.phase.is_finite() && (0.0..1.0).contains(&route.phase),
+            "seed {seed}: automation[{i}].phase: {}",
+            route.phase
+        );
+        assert!(
+            (-1..=5).contains(&route.bpm_division),
+            "seed {seed}: automation[{i}].bpm_division: {}",
+            route.bpm_division
+        );
+        assert!(
+            route.target.chars().count() <= 64,
+            "seed {seed}: automation[{i}].target too long"
+        );
+    }
+
     for (i, band) in s.eq_bands.iter().enumerate() {
         assert!(
             (0..=4).contains(&band.kind),
@@ -373,6 +478,7 @@ fn property_apply_state_reflects_sanitized_input() {
             .iter()
             .map(|name| (name.clone(), rng.boolean()))
             .collect();
+        requested.automation = gen_automation(&mut rng);
 
         engine.apply_state(&requested);
         let observed = engine.state();
@@ -440,6 +546,20 @@ fn property_extreme_values_are_rejected_or_finite() {
                 },
             ],
             vocal: std::array::from_fn(|_| rng.edge_f32()),
+            automation: AutomationState {
+                bpm: rng.edge_f32(),
+                routes: (0..40)
+                    .map(|_| AutomationRouteState {
+                        target: "x".repeat(1 << 16),
+                        shape: rng.edge_f32() as i32,
+                        rate_hz: rng.edge_f32(),
+                        depth: rng.edge_f32(),
+                        phase: rng.edge_f32(),
+                        enabled: rng.boolean(),
+                        bpm_division: rng.edge_f32() as i32,
+                    })
+                    .collect(),
+            },
         };
         engine.apply_state(&hostile);
         let snapshot = engine.state();
@@ -482,4 +602,16 @@ fn property_chain_order_and_bypass_flags_survive_round_trip() {
             "seed {seed}: bypass flags after reapply"
         );
     }
+}
+
+#[test]
+fn legacy_state_json_without_automation_still_loads() {
+    let state = AppState::default();
+    let mut value = serde_json::to_value(&state).expect("state to json");
+    value
+        .as_object_mut()
+        .expect("state is an object")
+        .remove("automation");
+    let back: AppState = serde_json::from_value(value).expect("legacy json loads");
+    assert_eq!(back.automation, AutomationState::default());
 }
