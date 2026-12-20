@@ -7,6 +7,7 @@
 mod commands;
 mod format;
 mod preset;
+mod render;
 mod state;
 mod wav;
 

@@ -29,6 +29,9 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Effect slot registry** — runtime registry, stable names, descriptors,
   builders; add/remove/move stages (`registry.rs`, `tests/registry.rs`).
   *(was #13)*
+- **Offline render / export** — `AudioEngine::render_offline` runs the chain
+  without streams; `aurivo render <in.wav> <state.json> <out.wav>` in the CLI
+  and a Render button in the app. *(was #13)*
 - **Automation** — tempo-synced automation with musical divisions; shared BPM;
   free-running LFOs (shape/rate/depth); automation v2. *(partial #14; see below)*
 - **MIDI** — transport-agnostic parser (running status, sysex skip, realtime),
@@ -86,8 +89,6 @@ These roadmap items are **done on `main`**; do not re-open them:
 11. **Spectrum peak-hold settings** — configurable decay and log-frequency
     resolution.
 12. **Runtime-resizable history**, configurable undo depth.
-13. **Offline render / export** — render `AppState` chain to WAV faster than
-    real time (CLI + app).
 
 ## Quality
 

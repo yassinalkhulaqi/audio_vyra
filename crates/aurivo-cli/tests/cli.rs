@@ -72,3 +72,34 @@ fn unknown_command_fails() {
     let output = Command::new(exe).arg("nope").output().unwrap();
     assert!(!output.status.success());
 }
+
+#[test]
+fn render_processes_a_wav_through_a_state() {
+    use aurivo_audio_engine::recorder::{read_wav, write_wav};
+    use aurivo_audio_engine::AppState;
+    let dir = temp_dir("render");
+    let input = dir.join("in.wav");
+    let state = dir.join("state.json");
+    let output = dir.join("out.wav");
+    let samples: Vec<f32> = (0..4096).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+    write_wav(&input, &samples, 48_000, 1).unwrap();
+    fs::write(&state, serde_json::to_string(&AppState::default()).unwrap()).unwrap();
+    let exe = env!("CARGO_BIN_EXE_aurivo-cli");
+    let out = Command::new(exe)
+        .arg("render")
+        .arg(&input)
+        .arg(&state)
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let rendered = read_wav(&output).unwrap();
+    assert_eq!(rendered.sample_rate, 48_000);
+    assert_eq!(rendered.channels, 1);
+    assert_eq!(rendered.samples.len(), samples.len());
+    fs::remove_dir_all(dir).unwrap();
+}
