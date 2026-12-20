@@ -46,8 +46,9 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Snapshot tests** — golden output buffers per effect.
 - **Property tests** — deterministic property suite for `AppState`
   round-trips (`state_property.rs`, no `proptest` dependency by design).
-- **Localisation** — UI strings extracted; English + French.
+- **Localisation** — static UI strings extracted; English, French and Spanish; every `data-i18n` key is covered by a test (JS-generated strings remain).
 - **Accessibility** — accessible markup, focus order, reduced-motion,
+  skip link, labelled controls (label/for or aria-label, enforced by a test),
   `docs/` accessibility notes.
 - **Config format** — versioned config envelope with legacy migration.
 - **Presets** — collision-safe save with explicit `overwrite`, bundle
