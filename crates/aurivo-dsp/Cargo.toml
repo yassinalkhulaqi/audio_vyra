@@ -12,3 +12,10 @@ workspace = true
 [[bench]]
 name = "dsp_chain"
 harness = false
+
+[[bench]]
+name = "criterion_dsp"
+harness = false
+
+[dev-dependencies]
+criterion = "0.8.2"
