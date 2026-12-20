@@ -277,23 +277,36 @@ function boot() {
     })();
     const canvas = document.getElementById('spectrum');
     const ctx = canvas.getContext('2d');
+    const specDecay = document.getElementById('spec_decay');
+    const specScale = document.getElementById('spec_scale');
+    try {
+      const savedDecay = localStorage.getItem('aurivo.spec_decay');
+      if (savedDecay !== null) specDecay.value = savedDecay;
+      const savedScale = localStorage.getItem('aurivo.spec_scale');
+      if (savedScale) specScale.value = savedScale;
+    } catch (_) { /* storage disabled */ }
+    specDecay.onchange = () => { try { localStorage.setItem('aurivo.spec_decay', specDecay.value); } catch (_) {} };
+    specScale.onchange = () => { try { localStorage.setItem('aurivo.spec_scale', specScale.value); } catch (_) {} };
     let peakHold = [];
     async function drawSpectrum() {
       try {
         const bins = await invoke('spectrum');
         ctx.clearRect(0,0,canvas.width,canvas.height);
         if (bins.length) {
+          const logScale = specScale.value !== 'linear';
+          const decay = Math.max(0, parseFloat(specDecay.value) || 0);
           const logMax = Math.log(bins.length + 1);
+          const pos = (i) => logScale ? Math.log(i + 1) / logMax * canvas.width : i / bins.length * canvas.width;
           while (peakHold.length < bins.length) peakHold.push(-120);
           for (let i=0;i<bins.length;i++) {
             const db = bins[i];
-            const x = Math.log(i + 1) / logMax * canvas.width;
-            const xNext = Math.log(i + 2) / logMax * canvas.width;
+            const x = pos(i);
+            const xNext = pos(i + 1);
             const h = Math.max(0, Math.min(1, (db + 90) / 90)) * canvas.height;
             ctx.fillStyle = '#2ea043';
             ctx.fillRect(x, canvas.height-h, Math.max(1, xNext-x), h);
             if (db > peakHold[i]) peakHold[i] = db;
-            else peakHold[i] = Math.max(db, peakHold[i] - 1.5);
+            else peakHold[i] = Math.max(db, peakHold[i] - decay);
             const ph = Math.max(0, Math.min(1, (peakHold[i] + 90) / 90)) * canvas.height;
             ctx.fillStyle = '#f85149';
             ctx.fillRect(x, canvas.height-ph, Math.max(1, xNext-x), 2);

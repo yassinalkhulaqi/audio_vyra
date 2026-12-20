@@ -7,6 +7,8 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Spectrum display settings: peak-hold decay and log/linear frequency scale
+  are configurable in the UI and persisted in local storage.
 - Undo/redo history depth is configurable at runtime (`History::with_limit`,
   `set_limit`, engine and Tauri `set_history_limit`), and the app now exposes
   Checkpoint / Undo / Redo controls with a depth input.

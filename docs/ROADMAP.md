@@ -29,6 +29,8 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Effect slot registry** — runtime registry, stable names, descriptors,
   builders; add/remove/move stages (`registry.rs`, `tests/registry.rs`).
   *(was #13)*
+- **Spectrum settings** - peak-hold decay and log/linear frequency scale are
+  configurable in the UI and remembered per machine. *(was #11)*
 - **History depth** - undo/redo depth is runtime-configurable (`History::with_limit`
   / `set_limit`, engine + Tauri commands) and the app exposes
   Checkpoint/Undo/Redo. *(was #12)*
@@ -89,8 +91,6 @@ These roadmap items are **done on `main`**; do not re-open them:
 ## Features
 
 10. **Real MIDI input** — see in-flight `feature/real-midi-input`.
-11. **Spectrum peak-hold settings** — configurable decay and log-frequency
-    resolution.
 
 ## Quality
 
