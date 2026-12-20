@@ -910,4 +910,85 @@ mod fuzz_preset_json {
             }
         }
     }
+
+    fn dictionary(src: &str, locale: &str) -> Option<String> {
+        let marker = format!("    {locale}: {{");
+        let start = src.find(&marker)?;
+        let rest = &src[start..];
+        let open = rest.find('{')?;
+        let mut depth = 0i32;
+        for (i, ch) in rest[open..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(rest[open..open + i].to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn every_i18n_key_used_by_the_ui_is_translated() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist");
+        let html = std::fs::read_to_string(root.join("index.html")).expect("index.html");
+        let js = std::fs::read_to_string(root.join("i18n.js")).expect("i18n.js");
+
+        let mut keys = Vec::new();
+        for attr in ["data-i18n=\"", "data-i18n-aria=\""] {
+            let mut rest = html.as_str();
+            while let Some(i) = rest.find(attr) {
+                rest = &rest[i + attr.len()..];
+                if let Some(end) = rest.find('"') {
+                    keys.push(rest[..end].to_string());
+                    rest = &rest[end..];
+                }
+            }
+        }
+        assert!(!keys.is_empty(), "no i18n keys found in index.html");
+
+        for locale in ["en", "fr", "es"] {
+            let dict =
+                dictionary(&js, locale).unwrap_or_else(|| panic!("missing {locale} dictionary"));
+            for key in &keys {
+                let present = dict
+                    .lines()
+                    .any(|line| line.trim_start().starts_with(&format!("{key}:")));
+                assert!(present, "{locale} is missing a translation for '{key}'");
+            }
+        }
+    }
+
+    fn attribute_values(html: &str, attr: &str) -> Vec<String> {
+        let needle = format!("{attr}=\"");
+        let mut values = Vec::new();
+        let mut rest = html;
+        while let Some(i) = rest.find(&needle) {
+            rest = &rest[i + needle.len()..];
+            if let Some(end) = rest.find('"') {
+                values.push(rest[..end].to_string());
+                rest = &rest[end..];
+            }
+        }
+        values
+    }
+
+    #[test]
+    fn every_label_for_points_at_an_existing_control() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist");
+        let html = std::fs::read_to_string(root.join("index.html")).expect("index.html");
+        let ids = attribute_values(&html, "id");
+        let targets = attribute_values(&html, "for");
+        assert!(!targets.is_empty(), "no label for= found");
+        for target in targets {
+            assert!(
+                ids.contains(&target),
+                "label for='{target}' has no matching id"
+            );
+        }
+    }
 }

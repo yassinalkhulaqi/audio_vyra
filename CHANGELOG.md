@@ -7,6 +7,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- UI accessibility and localisation pass: Spanish locale, every static
+  control has an associated label or `aria-label`, the transport status is a
+  live region, and tests enforce that every `data-i18n` key is translated in
+  all locales and every `label for` points at an existing control.
 - Optional `criterion` benchmarks for every effect and the full chain
   (`cargo bench -p aurivo-dsp --bench criterion_dsp`); the default
   dependency-free bench harness is unchanged.
