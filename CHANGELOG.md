@@ -7,6 +7,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Undo/redo history depth is configurable at runtime (`History::with_limit`,
+  `set_limit`, engine and Tauri `set_history_limit`), and the app now exposes
+  Checkpoint / Undo / Redo controls with a depth input.
 - Automation is now part of `AppState`: tempo, routes, LFO shape, rate,
   depth, phase, bypass state and tempo division persist through
   `get_state`/`set_state`, the session config and presets (preset format v4;
