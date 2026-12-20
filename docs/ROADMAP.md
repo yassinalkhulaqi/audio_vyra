@@ -40,7 +40,8 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **MIDI** — transport-agnostic parser (running status, sysex skip, realtime),
   control routing, **MIDI learn**, **tap-tempo**, transport events, and real
   `midir` device input bridged into the app.
-- **Benchmarks** — dependency-free DSP microbenchmark; CI compiles benches.
+- **Benchmarks** — dependency-free DSP microbenchmark plus optional
+  `criterion` benches (`benches/criterion_dsp.rs`); CI compiles benches.
 - **Fuzz tests** — deterministic fuzz over arbitrary parameter bit patterns,
   concurrent writers, golden checksums; JSON-into-state fuzzing.
 - **Snapshot tests** — golden output buffers per effect.
@@ -70,8 +71,6 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 2. **Per-channel DSP** — process input channels independently instead of
    downmixing; UI choice between mono and stereo operation.
-3. **`criterion` benches** — real `criterion` benches for the DSP chain and
-   per-effect cost in release.
 4. **Accessibility audit** — verify labels, focus order, screen-reader
    announcements in the WebView.
 5. **Localisation completeness** — extract remaining UI strings; add more
