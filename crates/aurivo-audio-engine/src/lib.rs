@@ -16,4 +16,4 @@ pub mod state;
 mod engine;
 
 pub use engine::{AudioEngine, EqBandInfo};
-pub use state::AppState;
+pub use state::{AppState, AutomationRouteState, AutomationState};
