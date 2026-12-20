@@ -104,7 +104,12 @@ impl Lfo {
         };
     }
     pub fn set_phase(&mut self, phase: f32) {
-        self.phase = phase.rem_euclid(1.0);
+        if !phase.is_finite() {
+            return;
+        }
+        let wrapped = phase.rem_euclid(1.0);
+        // Rounding can push a tiny negative phase to exactly 1.0.
+        self.phase = if wrapped >= 1.0 { 0.0 } else { wrapped };
     }
     pub fn reset(&mut self) {
         self.phase = 0.0;
@@ -172,6 +177,31 @@ impl BpmDivision {
             Self::Eighth => 0.5,
             Self::Sixteenth => 0.25,
             Self::DottedEighth => 0.75,
+        }
+    }
+
+    /// Stable index used by the UI and persisted state (`0..=5`).
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Whole => 0,
+            Self::Half => 1,
+            Self::Quarter => 2,
+            Self::Eighth => 3,
+            Self::Sixteenth => 4,
+            Self::DottedEighth => 5,
+        }
+    }
+
+    /// Inverse of [`Self::index`]; unknown values mean free-running.
+    pub fn from_index(index: i32) -> Option<Self> {
+        match index {
+            0 => Some(Self::Whole),
+            1 => Some(Self::Half),
+            2 => Some(Self::Quarter),
+            3 => Some(Self::Eighth),
+            4 => Some(Self::Sixteenth),
+            5 => Some(Self::DottedEighth),
+            _ => None,
         }
     }
 
@@ -326,6 +356,16 @@ impl AutomationBank {
         }
     }
 
+    /// Set the LFO phase of a route, wrapped into `0..1`.
+    pub fn set_phase(&mut self, target: &str, phase: f32) -> bool {
+        if let Some(route) = self.routes.iter_mut().find(|r| r.target == target) {
+            route.lfo.set_phase(phase);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn sample_all(&mut self, seconds: f32) -> Vec<(String, f32)> {
         let seconds = safe_ms(seconds * 1000.0) / 1000.0;
         self.routes.iter_mut().map(|r| r.sample(seconds)).collect()
@@ -451,6 +491,17 @@ mod tests {
         let samples = bank.sample_all(0.1);
         assert_eq!(samples[0].1, 0.0);
         assert_eq!(bank.offset_for("gain_db"), 0.0);
+    }
+
+    #[test]
+    fn bank_sets_route_phase() {
+        let mut bank = AutomationBank::new();
+        bank.add(AutomationRoute::new("gain_db", LfoShape::Sine, 1.0, 1.0));
+        assert!(bank.set_phase("gain_db", 0.25));
+        assert!((bank.routes()[0].lfo.phase() - 0.25).abs() < 1e-6);
+        assert!(bank.set_phase("gain_db", 1.5));
+        assert!((bank.routes()[0].lfo.phase() - 0.5).abs() < 1e-6);
+        assert!(!bank.set_phase("missing", 0.5));
     }
 
     #[test]

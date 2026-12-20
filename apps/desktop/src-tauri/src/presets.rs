@@ -9,14 +9,14 @@
 //! place only after a successful write, so an interrupted save cannot corrupt
 //! an existing preset.
 
-use aurivo_audio_engine::EqBandInfo;
+use aurivo_audio_engine::{AutomationState, EqBandInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const PRESET_FORMAT_VERSION: u32 = 3;
+pub const PRESET_FORMAT_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Preset {
@@ -36,6 +36,9 @@ pub struct Preset {
     pub version: u32,
     #[serde(default)]
     pub created_at: u64,
+    /// Automation tempo and routes (including LFO phase); older presets omit it.
+    #[serde(default)]
+    pub automation: AutomationState,
 }
 
 fn default_version() -> u32 {
@@ -54,6 +57,7 @@ impl Default for Preset {
             tags: Vec::new(),
             version: PRESET_FORMAT_VERSION,
             created_at: unix_seconds(),
+            automation: AutomationState::default(),
         }
     }
 }
@@ -190,6 +194,29 @@ pub fn validate(preset: &Preset) -> Vec<String> {
             problems.push("EQ band frequency must be positive".into());
         }
     }
+    if !preset.automation.bpm.is_finite() || !(20.0..=300.0).contains(&preset.automation.bpm) {
+        problems.push("automation tempo out of range".into());
+    }
+    if preset.automation.routes.len() > aurivo_audio_engine::state::MAX_AUTOMATION_ROUTES {
+        problems.push("too many automation routes".into());
+    }
+    for route in &preset.automation.routes {
+        if route.target.trim().is_empty() {
+            problems.push("automation route has an empty target".into());
+        }
+        if !route.rate_hz.is_finite() || !route.depth.is_finite() || !route.phase.is_finite() {
+            problems.push("automation route has a non-finite parameter".into());
+        }
+        if !(0.0..1.0).contains(&route.phase) {
+            problems.push("automation phase must be in [0, 1)".into());
+        }
+        if !(0..=4).contains(&route.shape) {
+            problems.push("automation shape out of range".into());
+        }
+        if !(-1..=5).contains(&route.bpm_division) {
+            problems.push("automation tempo division out of range".into());
+        }
+    }
     problems
 }
 
@@ -316,6 +343,7 @@ fn make_preset(
         tags: tags.iter().map(|t| t.to_string()).collect(),
         version: PRESET_FORMAT_VERSION,
         created_at: 0,
+        automation: Default::default(),
     }
 }
 
@@ -495,6 +523,7 @@ mod tests {
             tags: vec!["vocal".into()],
             version: PRESET_FORMAT_VERSION,
             created_at: 0,
+            automation: Default::default(),
         };
         save(dir.to_str().unwrap(), &preset).unwrap();
         let loaded = load(dir.to_str().unwrap(), "My Voice!").unwrap();
@@ -660,5 +689,41 @@ mod tests {
     fn exists_is_false_for_missing_preset() {
         let dir = temp_dir("missing");
         assert!(!exists(dir.to_str().unwrap(), "nope"));
+    }
+
+    #[test]
+    fn automation_round_trips_and_validates() {
+        use aurivo_audio_engine::{AutomationRouteState, AutomationState};
+        let dir = temp_dir("automation");
+        let preset = Preset {
+            name: "Auto".into(),
+            automation: AutomationState {
+                bpm: 100.0,
+                routes: vec![AutomationRouteState {
+                    target: "gain_db".into(),
+                    shape: 2,
+                    rate_hz: 1.5,
+                    depth: 4.0,
+                    phase: 0.5,
+                    enabled: false,
+                    bpm_division: -1,
+                }],
+            },
+            ..Preset::default()
+        };
+        assert!(validate(&preset).is_empty());
+        save(dir.to_str().unwrap(), &preset).unwrap();
+        let loaded = load(dir.to_str().unwrap(), "Auto").unwrap();
+        assert_eq!(loaded.automation, preset.automation);
+
+        let mut bad = preset.clone();
+        bad.automation.bpm = f32::NAN;
+        bad.automation.routes[0].phase = 1.0;
+        bad.automation.routes[0].shape = 9;
+        let problems = validate(&bad);
+        assert!(problems.iter().any(|p| p.contains("tempo")));
+        assert!(problems.iter().any(|p| p.contains("phase")));
+        assert!(problems.iter().any(|p| p.contains("shape")));
+        fs::remove_dir_all(dir).unwrap();
     }
 }
