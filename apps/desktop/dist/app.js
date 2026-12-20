@@ -408,6 +408,23 @@ function boot() {
         document.getElementById('pr_info').textContent = 'Loaded ' + p.name;
       } catch(e) { toast('Load failed: ' + errorText(e)); }
     };
+    const histLimit = document.getElementById('hist_limit');
+    invoke('history_limit').then(v => { histLimit.value = v; }).catch(() => {});
+    histLimit.onchange = async () => {
+      histLimit.value = await invoke('set_history_limit', { limit: parseInt(histLimit.value) || 32 });
+    };
+    document.getElementById('hist_push').onclick = async () => {
+      await invoke('push_history');
+      toast('Checkpoint saved', 'ok');
+    };
+    document.getElementById('hist_undo').onclick = async () => {
+      if (await invoke('undo')) { await syncAll(); await refreshAutomation(); toast('Undone', 'ok'); }
+      else toast('Nothing to undo');
+    };
+    document.getElementById('hist_redo').onclick = async () => {
+      if (await invoke('redo')) { await syncAll(); await refreshAutomation(); toast('Redone', 'ok'); }
+      else toast('Nothing to redo');
+    };
     document.getElementById('pr_delete').onclick = async () => {
       const name = document.getElementById('pr_list').value;
       if (!name) return;

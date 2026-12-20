@@ -576,6 +576,31 @@ fn automation_state(state: State<'_, Mutex<AudioEngine>>) -> aurivo_audio_engine
 fn set_automation_phase(state: State<'_, Mutex<AudioEngine>>, target: String, phase: f32) -> bool {
     lock_engine(&state).set_automation_phase(&target, phase)
 }
+
+#[tauri::command]
+fn push_history(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    lock_engine(&state).push_history()
+}
+
+#[tauri::command]
+fn undo(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    lock_engine(&state).undo()
+}
+
+#[tauri::command]
+fn redo(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    lock_engine(&state).redo()
+}
+
+#[tauri::command]
+fn set_history_limit(state: State<'_, Mutex<AudioEngine>>, limit: usize) -> usize {
+    lock_engine(&state).set_history_limit(limit)
+}
+
+#[tauri::command]
+fn history_limit(state: State<'_, Mutex<AudioEngine>>) -> usize {
+    lock_engine(&state).history_limit()
+}
 #[tauri::command]
 fn add_automation(
     state: State<'_, Mutex<AudioEngine>>,
@@ -758,6 +783,11 @@ fn main() {
             automation_routes,
             automation_state,
             set_automation_phase,
+            push_history,
+            undo,
+            redo,
+            set_history_limit,
+            history_limit,
             add_automation,
             remove_automation,
             clear_automation,

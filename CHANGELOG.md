@@ -7,6 +7,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Undo/redo history depth is configurable at runtime (`History::with_limit`,
+  `set_limit`, engine and Tauri `set_history_limit`), and the app now exposes
+  Checkpoint / Undo / Redo controls with a depth input.
 - Recording latency compensation is now end-to-end: stopping a take freezes
   the buffered-latency estimate as a sample offset and saving trims it from
   the front of the file, so the recording lines up with what was monitored.
