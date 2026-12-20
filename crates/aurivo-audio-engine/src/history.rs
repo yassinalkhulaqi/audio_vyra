@@ -6,7 +6,8 @@
 //! the midpoint. Nothing here touches the audio callback.
 
 use crate::state::AppState;
-const MAX_HISTORY: usize = 32;
+pub const DEFAULT_HISTORY_LIMIT: usize = 32;
+pub const MAX_HISTORY_LIMIT: usize = 1024;
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     let t = if t.is_finite() {
@@ -53,10 +54,21 @@ pub fn blend_states(a: &AppState, b: &AppState, t: f32) -> AppState {
 }
 
 /// Bounded undo/redo stack of complete states.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct History {
     undo: Vec<AppState>,
     redo: Vec<AppState>,
+    limit: usize,
+}
+
+impl Default for History {
+    fn default() -> Self {
+        Self {
+            undo: Vec::new(),
+            redo: Vec::new(),
+            limit: DEFAULT_HISTORY_LIMIT,
+        }
+    }
 }
 
 impl History {
@@ -64,11 +76,29 @@ impl History {
         Self::default()
     }
 
+    /// A history bounded to `limit` entries per stack.
+    pub fn with_limit(limit: usize) -> Self {
+        let mut history = Self::default();
+        history.set_limit(limit);
+        history
+    }
+
+    /// Current depth limit per stack.
+    pub fn limit(&self) -> usize {
+        self.limit
+    }
+
+    /// Resize the history at runtime. Clamped to `1..=MAX_HISTORY_LIMIT`;
+    /// oldest entries are dropped when shrinking.
+    pub fn set_limit(&mut self, limit: usize) {
+        self.limit = limit.clamp(1, MAX_HISTORY_LIMIT);
+        trim(&mut self.undo, self.limit);
+        trim(&mut self.redo, self.limit);
+    }
+
     pub fn push(&mut self, state: AppState) {
         self.undo.push(state);
-        if self.undo.len() > MAX_HISTORY {
-            self.undo.remove(0);
-        }
+        trim(&mut self.undo, self.limit);
         self.redo.clear();
     }
 
@@ -76,18 +106,14 @@ impl History {
     pub fn undo(&mut self, current: AppState) -> Option<AppState> {
         let previous = self.undo.pop()?;
         self.redo.push(current);
-        if self.redo.len() > MAX_HISTORY {
-            self.redo.remove(0);
-        }
+        trim(&mut self.redo, self.limit);
         Some(previous)
     }
 
     pub fn redo(&mut self, current: AppState) -> Option<AppState> {
         let next = self.redo.pop()?;
         self.undo.push(current);
-        if self.undo.len() > MAX_HISTORY {
-            self.undo.remove(0);
-        }
+        trim(&mut self.undo, self.limit);
         Some(next)
     }
 
@@ -110,6 +136,12 @@ impl History {
 
     pub fn is_empty(&self) -> bool {
         self.undo.is_empty()
+    }
+}
+
+fn trim(stack: &mut Vec<AppState>, limit: usize) {
+    if stack.len() > limit {
+        stack.drain(..stack.len() - limit);
     }
 }
 
@@ -285,10 +317,36 @@ mod tests {
         for i in 0..100 {
             history.push(gain_state(i as f32));
         }
-        assert!(history.len() <= MAX_HISTORY);
+        assert!(history.len() <= DEFAULT_HISTORY_LIMIT);
         history.clear();
         assert!(history.is_empty());
         assert!(!history.can_undo());
+    }
+
+    #[test]
+    fn history_limit_is_runtime_configurable() {
+        let mut history = History::with_limit(4);
+        assert_eq!(history.limit(), 4);
+        for i in 0..10 {
+            history.push(gain_state(i as f32));
+        }
+        assert_eq!(history.len(), 4);
+        // Oldest entries were dropped: undo walks backwards from 9.
+        assert_eq!(
+            history.undo(gain_state(99.0)).map(|s| s.input_gain_db),
+            Some(9.0)
+        );
+        assert_eq!(
+            history.undo(gain_state(98.0)).map(|s| s.input_gain_db),
+            Some(8.0)
+        );
+
+        history.set_limit(1);
+        assert_eq!(history.len(), 1);
+        history.set_limit(0);
+        assert_eq!(history.limit(), 1);
+        history.set_limit(usize::MAX);
+        assert_eq!(history.limit(), MAX_HISTORY_LIMIT);
     }
 
     #[test]

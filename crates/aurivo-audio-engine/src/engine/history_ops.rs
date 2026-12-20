@@ -48,6 +48,24 @@ impl AudioEngine {
         self.history.lock().map(|h| h.can_redo()).unwrap_or(false)
     }
 
+    /// Resize the undo/redo history at runtime; returns the effective limit.
+    pub fn set_history_limit(&self, limit: usize) -> usize {
+        match self.history.lock() {
+            Ok(mut history) => {
+                history.set_limit(limit);
+                history.limit()
+            }
+            Err(_) => 0,
+        }
+    }
+
+    pub fn history_limit(&self) -> usize {
+        self.history
+            .lock()
+            .map(|h| h.limit())
+            .unwrap_or(crate::history::DEFAULT_HISTORY_LIMIT)
+    }
+
     /// Store the current state in A/B slot 0 or 1.
     pub fn ab_store(&self, slot: usize) -> bool {
         match self.ab_compare.lock() {
