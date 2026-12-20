@@ -333,8 +333,9 @@ function boot() {
       try {
         const rec = await invoke('is_recording');
         const n = await invoke('recorded_samples');
+        const align = await invoke('recording_latency_offset');
         document.getElementById('rec_state').textContent = rec ? 'Recording' : 'Idle';
-        document.getElementById('rec_count').textContent = n + ' samples';
+        document.getElementById('rec_count').textContent = n + ' samples' + (align > 0 ? ' · aligned −' + align : '');
       } catch(e) {}
     }, 250);
     const prDir = () => document.getElementById('pr_dir').value;
