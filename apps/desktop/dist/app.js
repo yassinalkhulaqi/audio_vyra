@@ -342,12 +342,22 @@ function boot() {
       catch(e) { toast('Playback failed: ' + errorText(e)); }
     };
     document.getElementById('play_stop').onclick = async () => { await invoke('stop_playback'); };
+    document.getElementById('render_btn').onclick = async () => {
+      try {
+        const frames = await invoke('render_to_file', {
+          input: document.getElementById('render_in').value,
+          output: document.getElementById('render_out').value,
+        });
+        toast('Rendered ' + frames + ' frames', 'ok');
+      } catch(e) { toast('Render failed: ' + errorText(e)); }
+    };
     setInterval(async () => {
       try {
         const rec = await invoke('is_recording');
         const n = await invoke('recorded_samples');
+        const align = await invoke('recording_latency_offset');
         document.getElementById('rec_state').textContent = rec ? 'Recording' : 'Idle';
-        document.getElementById('rec_count').textContent = n + ' samples';
+        document.getElementById('rec_count').textContent = n + ' samples' + (align > 0 ? ' · aligned −' + align : '');
       } catch(e) {}
     }, 250);
     const prDir = () => document.getElementById('pr_dir').value;
@@ -410,6 +420,23 @@ function boot() {
         await refreshAutomation();
         document.getElementById('pr_info').textContent = 'Loaded ' + p.name;
       } catch(e) { toast('Load failed: ' + errorText(e)); }
+    };
+    const histLimit = document.getElementById('hist_limit');
+    invoke('history_limit').then(v => { histLimit.value = v; }).catch(() => {});
+    histLimit.onchange = async () => {
+      histLimit.value = await invoke('set_history_limit', { limit: parseInt(histLimit.value) || 32 });
+    };
+    document.getElementById('hist_push').onclick = async () => {
+      await invoke('push_history');
+      toast('Checkpoint saved', 'ok');
+    };
+    document.getElementById('hist_undo').onclick = async () => {
+      if (await invoke('undo')) { await syncAll(); await refreshAutomation(); toast('Undone', 'ok'); }
+      else toast('Nothing to undo');
+    };
+    document.getElementById('hist_redo').onclick = async () => {
+      if (await invoke('redo')) { await syncAll(); await refreshAutomation(); toast('Redone', 'ok'); }
+      else toast('Nothing to redo');
     };
     document.getElementById('pr_delete').onclick = async () => {
       const name = document.getElementById('pr_list').value;

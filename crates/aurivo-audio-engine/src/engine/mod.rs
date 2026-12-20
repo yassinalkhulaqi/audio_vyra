@@ -2,6 +2,7 @@ mod automation_ops;
 mod chain_ops;
 mod history_ops;
 mod midi_ops;
+mod offline_ops;
 mod params;
 mod recording;
 mod state_ops;

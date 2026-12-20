@@ -20,6 +20,9 @@ pub struct RecorderState {
     pub capacity: usize,
     /// Samples dropped because the preallocated buffer was full.
     pub dropped: u64,
+    /// Samples at the front of the take that precede the monitored signal,
+    /// estimated from the buffered-latency telemetry when recording stops.
+    pub latency_offset: usize,
 }
 
 impl RecorderState {
@@ -31,7 +34,16 @@ impl RecorderState {
             channels,
             capacity: sample_rate as usize * DEFAULT_MAX_RECORD_SECONDS as usize,
             dropped: 0,
+            latency_offset: 0,
         }
+    }
+
+    /// The take with the latency offset trimmed off the front, so the file
+    /// lines up with what the user heard while monitoring.
+    pub fn compensated(&self) -> Vec<f32> {
+        let mut out = self.samples.clone();
+        crate::history::compensate_buffer(&mut out, self.latency_offset);
+        out
     }
 
     /// Begin a take. Reserves the whole buffer up front - this runs on the UI
@@ -39,6 +51,7 @@ impl RecorderState {
     pub fn start(&mut self) {
         self.samples.clear();
         self.dropped = 0;
+        self.latency_offset = 0;
         if self.samples.capacity() < self.capacity {
             self.samples
                 .reserve_exact(self.capacity - self.samples.capacity());
@@ -203,4 +216,30 @@ pub fn read_wav<P: AsRef<Path>>(path: P) -> io::Result<DecodedWav> {
         sample_rate,
         channels: channels.max(1),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compensated_trims_the_latency_offset() {
+        let mut rec = RecorderState::new(48_000, 1);
+        rec.start();
+        rec.push(&[0.1, 0.2, 0.3, 0.4, 0.5]);
+        rec.latency_offset = 2;
+        assert_eq!(rec.compensated(), vec![0.3, 0.4, 0.5]);
+        rec.latency_offset = 0;
+        assert_eq!(rec.compensated().len(), 5);
+        rec.latency_offset = 99;
+        assert_eq!(rec.compensated().len(), 5);
+    }
+
+    #[test]
+    fn start_resets_the_latency_offset() {
+        let mut rec = RecorderState::new(48_000, 1);
+        rec.latency_offset = 42;
+        rec.start();
+        assert_eq!(rec.latency_offset, 0);
+    }
 }

@@ -326,6 +326,11 @@ fn is_recording(state: State<'_, Mutex<AudioEngine>>) -> bool {
 fn recorded_samples(state: State<'_, Mutex<AudioEngine>>) -> usize {
     lock_engine(&state).recorded_samples()
 }
+
+#[tauri::command]
+fn recording_latency_offset(state: State<'_, Mutex<AudioEngine>>) -> usize {
+    lock_engine(&state).recording_latency_offset()
+}
 #[tauri::command]
 fn save_recording(
     app: AppHandle,
@@ -357,6 +362,28 @@ fn play_wav(
 #[tauri::command]
 fn stop_playback(state: State<'_, Mutex<AudioEngine>>) {
     lock_engine(&state).stop_playback()
+}
+
+/// Render a WAV file through the current effect chain, offline, and write the
+/// mono result next to the app data. Returns the rendered frame count.
+#[tauri::command]
+fn render_to_file(
+    app: AppHandle,
+    state: State<'_, Mutex<AudioEngine>>,
+    input: String,
+    output: String,
+) -> Result<usize, CommandError> {
+    let input = user_path(&app, &input)?;
+    let output = user_path(&app, &output)?;
+    let decoded = aurivo_audio_engine::recorder::read_wav(&input)?;
+    let channels = decoded.channels.max(1);
+    let mut mono = vec![0.0f32; decoded.samples.len() / channels as usize];
+    let frames =
+        aurivo_audio_engine::channels::downmix_into(&decoded.samples, decoded.channels, &mut mono);
+    mono.truncate(frames);
+    lock_engine(&state).render_offline(&mut mono, decoded.sample_rate);
+    aurivo_audio_engine::recorder::write_wav(&output, &mono, decoded.sample_rate, 1)?;
+    Ok(mono.len())
 }
 #[tauri::command]
 fn list_presets(app: AppHandle, dir: String) -> Result<Vec<String>, CommandError> {
@@ -549,6 +576,31 @@ fn automation_state(state: State<'_, Mutex<AudioEngine>>) -> aurivo_audio_engine
 fn set_automation_phase(state: State<'_, Mutex<AudioEngine>>, target: String, phase: f32) -> bool {
     lock_engine(&state).set_automation_phase(&target, phase)
 }
+
+#[tauri::command]
+fn push_history(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    lock_engine(&state).push_history()
+}
+
+#[tauri::command]
+fn undo(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    lock_engine(&state).undo()
+}
+
+#[tauri::command]
+fn redo(state: State<'_, Mutex<AudioEngine>>) -> bool {
+    lock_engine(&state).redo()
+}
+
+#[tauri::command]
+fn set_history_limit(state: State<'_, Mutex<AudioEngine>>, limit: usize) -> usize {
+    lock_engine(&state).set_history_limit(limit)
+}
+
+#[tauri::command]
+fn history_limit(state: State<'_, Mutex<AudioEngine>>) -> usize {
+    lock_engine(&state).history_limit()
+}
 #[tauri::command]
 fn add_automation(
     state: State<'_, Mutex<AudioEngine>>,
@@ -700,9 +752,11 @@ fn main() {
             stop_recording,
             is_recording,
             recorded_samples,
+            recording_latency_offset,
             save_recording,
             play_wav,
             stop_playback,
+            render_to_file,
             list_presets,
             save_preset,
             load_preset,
@@ -729,6 +783,11 @@ fn main() {
             automation_routes,
             automation_state,
             set_automation_phase,
+            push_history,
+            undo,
+            redo,
+            set_history_limit,
+            history_limit,
             add_automation,
             remove_automation,
             clear_automation,
