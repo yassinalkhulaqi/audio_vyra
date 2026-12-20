@@ -1,4 +1,5 @@
 use super::*;
+use crate::history::recording_offset_samples;
 
 impl AudioEngine {
     pub fn start_recording(&self) {
@@ -7,10 +8,23 @@ impl AudioEngine {
         }
     }
 
+    /// Stop the take and freeze the latency compensation offset from the
+    /// buffered-latency estimate, so the saved file lines up with what was
+    /// monitored.
     pub fn stop_recording(&self) {
+        let latency_ms = self.latency.buffered_ms() as f32;
         if let Ok(mut rec) = self.recorder.lock() {
             rec.stop();
+            rec.latency_offset = recording_offset_samples(latency_ms, rec.sample_rate.max(1));
         }
+    }
+
+    /// Samples trimmed from the front of the last take when saving.
+    pub fn recording_latency_offset(&self) -> usize {
+        self.recorder
+            .lock()
+            .map(|rec| rec.latency_offset)
+            .unwrap_or(0)
     }
 
     pub fn is_recording(&self) -> bool {
@@ -32,7 +46,7 @@ impl AudioEngine {
             } else {
                 self.sample_rate
             };
-            (rec.samples.clone(), sr, rec.channels)
+            (rec.compensated(), sr, rec.channels)
         };
         write_wav(path, &samples, sr, channels)?;
         Ok(())

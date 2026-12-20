@@ -329,12 +329,22 @@ function boot() {
       catch(e) { toast('Playback failed: ' + errorText(e)); }
     };
     document.getElementById('play_stop').onclick = async () => { await invoke('stop_playback'); };
+    document.getElementById('render_btn').onclick = async () => {
+      try {
+        const frames = await invoke('render_to_file', {
+          input: document.getElementById('render_in').value,
+          output: document.getElementById('render_out').value,
+        });
+        toast('Rendered ' + frames + ' frames', 'ok');
+      } catch(e) { toast('Render failed: ' + errorText(e)); }
+    };
     setInterval(async () => {
       try {
         const rec = await invoke('is_recording');
         const n = await invoke('recorded_samples');
+        const align = await invoke('recording_latency_offset');
         document.getElementById('rec_state').textContent = rec ? 'Recording' : 'Idle';
-        document.getElementById('rec_count').textContent = n + ' samples';
+        document.getElementById('rec_count').textContent = n + ' samples' + (align > 0 ? ' · aligned −' + align : '');
       } catch(e) {}
     }, 250);
     const prDir = () => document.getElementById('pr_dir').value;
