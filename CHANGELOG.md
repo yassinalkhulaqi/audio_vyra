@@ -7,6 +7,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Optional `criterion` benchmarks for every effect and the full chain
+  (`cargo bench -p aurivo-dsp --bench criterion_dsp`); the default
+  dependency-free bench harness is unchanged.
+
 - Spectrum display settings: peak-hold decay and log/linear frequency scale
   are configurable in the UI and persisted in local storage.
 - Undo/redo history depth is configurable at runtime (`History::with_limit`,
