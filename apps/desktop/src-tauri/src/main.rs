@@ -358,6 +358,28 @@ fn play_wav(
 fn stop_playback(state: State<'_, Mutex<AudioEngine>>) {
     lock_engine(&state).stop_playback()
 }
+
+/// Render a WAV file through the current effect chain, offline, and write the
+/// mono result next to the app data. Returns the rendered frame count.
+#[tauri::command]
+fn render_to_file(
+    app: AppHandle,
+    state: State<'_, Mutex<AudioEngine>>,
+    input: String,
+    output: String,
+) -> Result<usize, CommandError> {
+    let input = user_path(&app, &input)?;
+    let output = user_path(&app, &output)?;
+    let decoded = aurivo_audio_engine::recorder::read_wav(&input)?;
+    let channels = decoded.channels.max(1);
+    let mut mono = vec![0.0f32; decoded.samples.len() / channels as usize];
+    let frames =
+        aurivo_audio_engine::channels::downmix_into(&decoded.samples, decoded.channels, &mut mono);
+    mono.truncate(frames);
+    lock_engine(&state).render_offline(&mut mono, decoded.sample_rate);
+    aurivo_audio_engine::recorder::write_wav(&output, &mono, decoded.sample_rate, 1)?;
+    Ok(mono.len())
+}
 #[tauri::command]
 fn list_presets(app: AppHandle, dir: String) -> Result<Vec<String>, CommandError> {
     Ok(presets::list(&user_dir(&app, &dir)?)?)
@@ -703,6 +725,7 @@ fn main() {
             save_recording,
             play_wav,
             stop_playback,
+            render_to_file,
             list_presets,
             save_preset,
             load_preset,

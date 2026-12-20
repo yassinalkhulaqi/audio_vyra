@@ -329,6 +329,15 @@ function boot() {
       catch(e) { toast('Playback failed: ' + errorText(e)); }
     };
     document.getElementById('play_stop').onclick = async () => { await invoke('stop_playback'); };
+    document.getElementById('render_btn').onclick = async () => {
+      try {
+        const frames = await invoke('render_to_file', {
+          input: document.getElementById('render_in').value,
+          output: document.getElementById('render_out').value,
+        });
+        toast('Rendered ' + frames + ' frames', 'ok');
+      } catch(e) { toast('Render failed: ' + errorText(e)); }
+    };
     setInterval(async () => {
       try {
         const rec = await invoke('is_recording');
