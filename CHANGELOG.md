@@ -7,6 +7,9 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Spectrum display settings: peak-hold decay and log/linear frequency scale
+  are configurable in the UI and persisted in local storage.
+
 - Automation is now part of `AppState`: tempo, routes, LFO shape, rate,
   depth, phase, bypass state and tempo division persist through
   `get_state`/`set_state`, the session config and presets (preset format v4;

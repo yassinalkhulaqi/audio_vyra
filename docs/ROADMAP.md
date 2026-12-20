@@ -28,6 +28,8 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Effect slot registry** — runtime registry, stable names, descriptors,
   builders; add/remove/move stages (`registry.rs`, `tests/registry.rs`).
   *(was #13)*
+- **Spectrum settings** - peak-hold decay and log/linear frequency scale are
+  configurable in the UI and remembered per machine. *(was #11)*
 - **Automation** — tempo-synced automation with musical divisions; shared BPM;
   free-running LFOs (shape/rate/depth); automation v2. *(partial #14; see below)*
 - **MIDI** — transport-agnostic parser (running status, sysex skip, realtime),
@@ -84,8 +86,6 @@ These roadmap items are **done on `main`**; do not re-open them:
 ## Features
 
 10. **Real MIDI input** — see in-flight `feature/real-midi-input`.
-11. **Spectrum peak-hold settings** — configurable decay and log-frequency
-    resolution.
 12. **Runtime-resizable history**, configurable undo depth.
 13. **Offline render / export** — render `AppState` chain to WAV faster than
     real time (CLI + app).
