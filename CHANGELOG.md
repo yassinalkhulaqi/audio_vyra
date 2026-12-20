@@ -7,6 +7,10 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ### Added
 
+- Recording latency compensation is now end-to-end: stopping a take freezes
+  the buffered-latency estimate as a sample offset and saving trims it from
+  the front of the file, so the recording lines up with what was monitored.
+  The UI shows the applied offset.
 - Automation is now part of `AppState`: tempo, routes, LFO shape, rate,
   depth, phase, bypass state and tempo division persist through
   `get_state`/`set_state`, the session config and presets (preset format v4;

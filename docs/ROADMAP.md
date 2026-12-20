@@ -23,8 +23,9 @@ These roadmap items are **done on `main`**; do not re-open them:
   enabled automatically when rates differ. *(was #8)*
 - **A/B compare** — two `AppState` snapshots + crossfade (`history.rs`,
   engine `ab_*`, `tests/ab_history.rs`). *(was #11)*
-- **Recording latency compensation** — helpers on `AppState` snapshots.
-  *(was #12, partial; see below)*
+- **Recording latency compensation** — the buffered-latency estimate is
+  frozen when a take stops and trimmed from the saved file, end to end.
+  *(was #12)*
 - **Effect slot registry** — runtime registry, stable names, descriptors,
   builders; add/remove/move stages (`registry.rs`, `tests/registry.rs`).
   *(was #13)*
@@ -74,11 +75,9 @@ These roadmap items are **done on `main`**; do not re-open them:
    downmixing; UI choice between mono and stereo operation. *(was #7)*
 5. **`criterion` benches** — real `criterion` benches for the DSP chain and
    per-effect cost in release. *(was #16)*
-6. **Recording latency compensation** — align recorded file with monitored
-   signal using the buffered-latency estimate end-to-end. *(was #12)*
-7. **Accessibility audit** — verify labels, focus order, screen-reader
+6. **Accessibility audit** — verify labels, focus order, screen-reader
    announcements in the WebView. *(was #19)*
-8. **Localisation completeness** — extract remaining UI strings; add more
+7. **Localisation completeness** — extract remaining UI strings; add more
    languages. *(was #20)*
 
 ## Features

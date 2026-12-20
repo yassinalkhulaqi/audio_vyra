@@ -326,6 +326,11 @@ fn is_recording(state: State<'_, Mutex<AudioEngine>>) -> bool {
 fn recorded_samples(state: State<'_, Mutex<AudioEngine>>) -> usize {
     lock_engine(&state).recorded_samples()
 }
+
+#[tauri::command]
+fn recording_latency_offset(state: State<'_, Mutex<AudioEngine>>) -> usize {
+    lock_engine(&state).recording_latency_offset()
+}
 #[tauri::command]
 fn save_recording(
     app: AppHandle,
@@ -700,6 +705,7 @@ fn main() {
             stop_recording,
             is_recording,
             recorded_samples,
+            recording_latency_offset,
             save_recording,
             play_wav,
             stop_playback,
