@@ -14,6 +14,7 @@
   <select id="ui_lang" aria-label="Language">
     <option value="en">English</option>
     <option value="fr">Français</option>
+    <option value="es">Español</option>
   </select>
 </div>
 </header>
@@ -21,17 +22,17 @@
 <aside class="sidebar">
   <div class="panel">
     <h2 data-i18n="transport">Transport</h2>
-    <div class="status" id="status">Stopped</div>
+    <div class="status" id="status" role="status">Stopped</div>
     <div class="status" id="stream_info">—</div>
-    <div class="row"><label>Input</label><select id="input"></select></div>
-    <div class="row"><label>Output</label><select id="output"></select></div>
-    <div class="row"><button id="dev_refresh">Refresh devices</button></div>
-    <div class="row"><button id="start">Start</button><button id="stop">Stop</button></div>
-    <div class="row"><label>Gain dB</label><input id="gain" type="range" min="-24" max="24" step="0.5" value="0" /><span id="gainval">0</span></div>
-    <div class="row"><label>Level</label>     <div class="meter" style="flex:1;"><div class="bar" id="bar"></div></div><span id="lvl">0.000</span></div>
-    <div class="row"><label>Peak</label><span id="peak" class="status">0.000</span></div>
-    <div class="row"><label>Latency</label><span id="latency" class="status">— ms</span></div>
-    <div class="row"><span id="clip" class="status" style="color:#8b949e;">CLIP</span><button id="clip_reset">Reset clip</button></div>
+    <div class="row"><label for="input" data-i18n="input">Input</label><select id="input"></select></div>
+    <div class="row"><label for="output" data-i18n="output">Output</label><select id="output"></select></div>
+    <div class="row"><button id="dev_refresh" data-i18n="refresh_devices">Refresh devices</button></div>
+    <div class="row"><button id="start" data-i18n="start">Start</button><button id="stop" data-i18n="stop">Stop</button></div>
+    <div class="row"><label for="gain" data-i18n="gain_db">Gain dB</label><input id="gain" type="range" min="-24" max="24" step="0.5" value="0" /><span id="gainval">0</span></div>
+    <div class="row"><span data-i18n="level">Level</span><div class="meter" style="flex:1;" aria-hidden="true"><div class="bar" id="bar"></div></div><span id="lvl">0.000</span></div>
+    <div class="row"><span data-i18n="peak">Peak</span><span id="peak" class="status">0.000</span></div>
+    <div class="row"><span data-i18n="latency">Latency</span><span id="latency" class="status">— ms</span></div>
+    <div class="row"><span id="clip" class="status" style="color:#8b949e;">CLIP</span><button id="clip_reset" data-i18n="reset_clip">Reset clip</button></div>
   </div>
   <div class="panel">
     <h2 data-i18n="spectrum">Spectrum</h2>
@@ -40,24 +41,24 @@
     <canvas id="rms_chart" width="512" height="40" role="img" aria-label="Recent RMS level history"></canvas>
   </div>
   <div class="panel">
-    <h2>Output</h2>
-    <div class="row"><label>Out gain</label><input id="out_gain" type="range" min="-24" max="24" step="0.5" value="0" /><span id="out_gainv">0 dB</span></div>
-    <div class="row"><label><input id="out_mute" type="checkbox" /> Mute</label></div>
+    <h2 data-i18n="output">Output</h2>
+    <div class="row"><label for="out_gain" data-i18n="out_gain">Out gain</label><input id="out_gain" type="range" min="-24" max="24" step="0.5" value="0" /><span id="out_gainv">0 dB</span></div>
+    <div class="row"><label><input id="out_mute" type="checkbox" /> <span data-i18n="mute">Mute</span></label></div>
   </div>
   <div class="panel">
     <h2 data-i18n="configuration">Configuration</h2>
-    <div class="row"><button id="cfg_save">Save config</button><button id="cfg_load">Load config</button></div>
-    <div class="status">Saved in the app config directory</div>
+    <div class="row"><button id="cfg_save" data-i18n="save_config">Save config</button><button id="cfg_load" data-i18n="load_config">Load config</button></div>
+    <div class="status" data-i18n="config_dir_hint">Saved in the app config directory</div>
   </div>
   <div class="panel">
     <h2 data-i18n="session_state">Session state</h2>
-    <div class="row"><button id="st_dump">Dump state</button><button id="st_apply">Apply state</button></div>
-    <textarea id="st_json" rows="5"></textarea>
+    <div class="row"><button id="st_dump" data-i18n="dump_state">Dump state</button><button id="st_apply" data-i18n="apply_state">Apply state</button></div>
+    <textarea id="st_json" rows="5" aria-label="State JSON"></textarea>
   </div>
   <div class="panel">
     <h2 data-i18n="audio_health">Audio health</h2>
-    <div class="row"><span id="audio_stats" class="status">overruns 0 · underruns 0</span><button id="stats_reset">Reset</button></div>
-    <div class="row"><span id="rt_stats" class="status">skips 0/0/0/0</span><button id="rt_stats_reset">Reset</button></div>
+    <div class="row"><span id="audio_stats" class="status">overruns 0 · underruns 0</span><button id="stats_reset" data-i18n="reset">Reset</button></div>
+    <div class="row"><span id="rt_stats" class="status">skips 0/0/0/0</span><button id="rt_stats_reset" data-i18n="reset">Reset</button></div>
   </div>
   <div class="panel">
     <h2 data-i18n="effects">Effects (enable / bypass)</h2>
@@ -69,75 +70,75 @@
   </div>
   <div class="panel">
     <h2 data-i18n="recorder">Recorder</h2>
-    <div class="row"><button id="rec_start">Record</button><button id="rec_stop">Stop</button><span id="rec_state" class="status">Idle</span></div>
+    <div class="row"><button id="rec_start" data-i18n="record">Record</button><button id="rec_stop" data-i18n="stop">Stop</button><span id="rec_state" class="status">Idle</span></div>
     <div class="row"><span id="rec_count" class="status">0 samples</span></div>
-    <div class="row"><input id="rec_path" type="text" value="recording.wav" /><button id="rec_save">Save WAV</button></div>
-    <div class="row"><input id="play_path" type="text" value="recording.wav" /><button id="play_btn">Play</button><button id="play_stop">Stop</button></div>
-    <div class="row"><input id="render_in" type="text" value="recording.wav" aria-label="Render input" /><input id="render_out" type="text" value="rendered.wav" aria-label="Render output" /><button id="render_btn">Render</button></div>
+    <div class="row"><input id="rec_path" type="text" value="recording.wav" aria-label="Recording file" /><button id="rec_save" data-i18n="save_wav">Save WAV</button></div>
+    <div class="row"><input id="play_path" type="text" value="recording.wav" aria-label="Playback file" /><button id="play_btn" data-i18n="play">Play</button><button id="play_stop" data-i18n="stop">Stop</button></div>
+    <div class="row"><input id="render_in" type="text" value="recording.wav" aria-label="Render input" /><input id="render_out" type="text" value="rendered.wav" aria-label="Render output" /><button id="render_btn" data-i18n="render">Render</button></div>
   </div>
   <div class="panel">
     <h2 data-i18n="presets">Presets</h2>
-    <div class="row"><input id="pr_dir" type="text" value="presets" /></div>
-    <div class="row"><input id="pr_name" type="text" value="My Voice" /><button id="pr_save">Save</button></div>
-    <div class="row"><select id="pr_list"></select><button id="pr_load">Load</button><button id="pr_delete">Delete</button><button id="pr_factory">Factory</button></div>
-    <div class="row"><input id="pr_bundle" type="text" value="presets.json" /><button id="pr_export">Export</button><button id="pr_import">Import</button></div>
-    <div class="row"><button id="hist_push">Checkpoint</button><button id="hist_undo">Undo</button><button id="hist_redo">Redo</button><input id="hist_limit" type="number" min="1" max="1024" value="32" aria-label="Undo depth" style="width:5em" /></div>
+    <div class="row"><input id="pr_dir" type="text" value="presets" aria-label="Preset directory" /></div>
+    <div class="row"><input id="pr_name" type="text" value="My Voice" aria-label="Preset name" /><button id="pr_save" data-i18n="save">Save</button></div>
+    <div class="row"><select id="pr_list" aria-label="Preset"></select><button id="pr_load" data-i18n="load">Load</button><button id="pr_delete" data-i18n="delete">Delete</button><button id="pr_factory" data-i18n="factory">Factory</button></div>
+    <div class="row"><input id="pr_bundle" type="text" value="presets.json" aria-label="Preset bundle file" /><button id="pr_export" data-i18n="export">Export</button><button id="pr_import" data-i18n="import">Import</button></div>
+    <div class="row"><button id="hist_push" data-i18n="checkpoint">Checkpoint</button><button id="hist_undo" data-i18n="undo">Undo</button><button id="hist_redo" data-i18n="redo">Redo</button><input id="hist_limit" type="number" min="1" max="1024" value="32" aria-label="Undo depth" style="width:5em" /></div>
     <div class="status" id="pr_info">—</div>
   </div>
   <div class="panel">
-    <h2>Automation</h2>
-    <div class="row"><select id="auto_target"><option value="gain_db">Input gain</option><option value="output_gain_db">Output gain</option><option value="pitch">Pitch</option></select><select id="auto_shape"><option value="0">Sine</option><option value="1">Triangle</option><option value="2">Square</option><option value="3">Saw</option></select></div>
-    <div class="row"><label>Rate</label><input id="auto_rate" type="range" min="0.05" max="10" step="0.05" value="1" /><span id="auto_ratev">1.00 Hz</span></div>
-    <div class="row"><label>Depth</label><input id="auto_depth" type="range" min="0" max="24" step="0.5" value="3" /><span id="auto_depthv">3.0</span></div>
-    <div class="row"><button id="auto_add">Add route</button><button id="auto_clear">Clear all</button></div>
+    <h2 data-i18n="automation">Automation</h2>
+    <div class="row"><select id="auto_target" aria-label="Automation target"><option value="gain_db">Input gain</option><option value="output_gain_db">Output gain</option><option value="pitch">Pitch</option></select><select id="auto_shape" aria-label="LFO shape"><option value="0">Sine</option><option value="1">Triangle</option><option value="2">Square</option><option value="3">Saw</option></select></div>
+    <div class="row"><label for="auto_rate" data-i18n="rate">Rate</label><input id="auto_rate" type="range" min="0.05" max="10" step="0.05" value="1" /><span id="auto_ratev">1.00 Hz</span></div>
+    <div class="row"><label for="auto_depth" data-i18n="depth">Depth</label><input id="auto_depth" type="range" min="0" max="24" step="0.5" value="3" /><span id="auto_depthv">3.0</span></div>
+    <div class="row"><button id="auto_add" data-i18n="add_route">Add route</button><button id="auto_clear" data-i18n="clear_all">Clear all</button></div>
     <div id="auto_list" class="status">No routes</div>
   </div>
   <div class="panel">
-    <h2>Controllers</h2>
-    <div class="row"><label>Ch</label><input id="ctl_ch" type="number" min="0" max="15" value="0" style="width:60px;" /><label>CC</label><input id="ctl_cc" type="number" min="0" max="127" value="7" style="width:70px;" /><select id="ctl_target"><option value="gain_db">Input gain</option><option value="output_gain_db">Output gain</option><option value="pitch">Pitch</option></select></div>
-    <div class="row"><label>Value</label><input id="ctl_value" type="range" min="0" max="1" step="0.01" value="0.5" /><button id="ctl_send">Send</button></div>
-    <div class="row"><button id="ctl_bind">Bind</button><button id="ctl_clear">Clear all</button></div>
+    <h2 data-i18n="controllers">Controllers</h2>
+    <div class="row"><label for="ctl_ch" data-i18n="ch">Ch</label><input id="ctl_ch" type="number" min="0" max="15" value="0" style="width:60px;" /><label for="ctl_cc" data-i18n="cc">CC</label><input id="ctl_cc" type="number" min="0" max="127" value="7" style="width:70px;" /><select id="ctl_target" aria-label="Controller target"><option value="gain_db">Input gain</option><option value="output_gain_db">Output gain</option><option value="pitch">Pitch</option></select></div>
+    <div class="row"><label for="ctl_value" data-i18n="value">Value</label><input id="ctl_value" type="range" min="0" max="1" step="0.01" value="0.5" /><button id="ctl_send" data-i18n="send">Send</button></div>
+    <div class="row"><button id="ctl_bind" data-i18n="bind">Bind</button><button id="ctl_clear" data-i18n="clear_all">Clear all</button></div>
     <div id="ctl_list" class="status">No bindings</div>
   </div>
 </aside>
 <main class="cards" id="main-content">
-  <details open><summary>Parametric EQ</summary><div class="card-body"><div id="eq"></div></div></details>
-  <details><summary>Pitch</summary><div class="card-body">
-    <div class="row"><label>Pitch</label><input id="pitch" type="range" min="-24" max="24" step="1" value="0" /><span id="pitchval">0 st</span></div>
+  <details open><summary data-i18n="parametric_eq">Parametric EQ</summary><div class="card-body"><div id="eq"></div></div></details>
+  <details><summary data-i18n="pitch">Pitch</summary><div class="card-body">
+    <div class="row"><label for="pitch" data-i18n="pitch">Pitch</label><input id="pitch" type="range" min="-24" max="24" step="1" value="0" /><span id="pitchval">0 st</span></div>
   </div></details>
-  <details open><summary>Delay / Echo</summary><div class="card-body">
-    <div class="row"><label>Time</label><input id="dl_time" type="range" min="20" max="1200" step="10" value="300" /><span id="dl_timev">300 ms</span></div>
-    <div class="row"><label>Feedback</label><input id="dl_fb" type="range" min="0" max="0.95" step="0.01" value="0.35" /><span id="dl_fbv">0.35</span></div>
-    <div class="row"><label>Mix</label><input id="dl_mix" type="range" min="0" max="1" step="0.01" value="0.3" /><span id="dl_mixv">0.30</span></div>
-    <div class="row"><label>Damp</label><input id="dl_damp" type="range" min="0" max="1" step="0.01" value="0.2" /><span id="dl_dampv">0.20</span></div>
+  <details open><summary data-i18n="delay_echo">Delay / Echo</summary><div class="card-body">
+    <div class="row"><label for="dl_time" data-i18n="time">Time</label><input id="dl_time" type="range" min="20" max="1200" step="10" value="300" /><span id="dl_timev">300 ms</span></div>
+    <div class="row"><label for="dl_fb" data-i18n="feedback">Feedback</label><input id="dl_fb" type="range" min="0" max="0.95" step="0.01" value="0.35" /><span id="dl_fbv">0.35</span></div>
+    <div class="row"><label for="dl_mix" data-i18n="mix">Mix</label><input id="dl_mix" type="range" min="0" max="1" step="0.01" value="0.3" /><span id="dl_mixv">0.30</span></div>
+    <div class="row"><label for="dl_damp" data-i18n="damp">Damp</label><input id="dl_damp" type="range" min="0" max="1" step="0.01" value="0.2" /><span id="dl_dampv">0.20</span></div>
   </div></details>
-  <details><summary>Reverb</summary><div class="card-body">
-    <div class="row"><label>Room</label><input id="rv_room" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="rv_roomv">0.60</span></div>
-    <div class="row"><label>Damp</label><input id="rv_damp" type="range" min="0" max="1" step="0.01" value="0.4" /><span id="rv_dampv">0.40</span></div>
-    <div class="row"><label>Wet</label><input id="rv_wet" type="range" min="0" max="1" step="0.01" value="0.25" /><span id="rv_wetv">0.25</span></div>
-    <div class="row"><label>Dry</label><input id="rv_dry" type="range" min="0" max="1" step="0.01" value="0.85" /><span id="rv_dryv">0.85</span></div>
+  <details><summary data-i18n="reverb">Reverb</summary><div class="card-body">
+    <div class="row"><label for="rv_room" data-i18n="room">Room</label><input id="rv_room" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="rv_roomv">0.60</span></div>
+    <div class="row"><label for="rv_damp" data-i18n="damp">Damp</label><input id="rv_damp" type="range" min="0" max="1" step="0.01" value="0.4" /><span id="rv_dampv">0.40</span></div>
+    <div class="row"><label for="rv_wet" data-i18n="wet">Wet</label><input id="rv_wet" type="range" min="0" max="1" step="0.01" value="0.25" /><span id="rv_wetv">0.25</span></div>
+    <div class="row"><label for="rv_dry" data-i18n="dry">Dry</label><input id="rv_dry" type="range" min="0" max="1" step="0.01" value="0.85" /><span id="rv_dryv">0.85</span></div>
   </div></details>
-  <details><summary>Distortion</summary><div class="card-body">
-    <div class="row"><label>Mode</label><select id="ds_mode"><option value="0">Soft (tanh)</option><option value="1">Hard clip</option><option value="2">Fuzz</option></select></div>
-    <div class="row"><label>Drive</label><input id="ds_drive" type="range" min="-12" max="48" step="1" value="12" /><span id="ds_drivev">12 dB</span></div>
-    <div class="row"><label>Tone</label><input id="ds_tone" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="ds_tonev">0.60</span></div>
-    <div class="row"><label>Mix</label><input id="ds_mix" type="range" min="0" max="1" step="0.01" value="0.5" /><span id="ds_mixv">0.50</span></div>
-    <div class="row"><label>Downsample</label><input id="ds_down" type="range" min="1" max="64" step="1" value="1" /><span id="ds_downv">1x</span></div>
-    <div class="row"><label>Bit depth</label><input id="ds_bits" type="range" min="1" max="24" step="1" value="8" /><span id="ds_bitsv">8</span></div>
+  <details><summary data-i18n="distortion">Distortion</summary><div class="card-body">
+    <div class="row"><label for="ds_mode" data-i18n="mode">Mode</label><select id="ds_mode"><option value="0">Soft (tanh)</option><option value="1">Hard clip</option><option value="2">Fuzz</option></select></div>
+    <div class="row"><label for="ds_drive" data-i18n="drive">Drive</label><input id="ds_drive" type="range" min="-12" max="48" step="1" value="12" /><span id="ds_drivev">12 dB</span></div>
+    <div class="row"><label for="ds_tone" data-i18n="tone">Tone</label><input id="ds_tone" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="ds_tonev">0.60</span></div>
+    <div class="row"><label for="ds_mix" data-i18n="mix">Mix</label><input id="ds_mix" type="range" min="0" max="1" step="0.01" value="0.5" /><span id="ds_mixv">0.50</span></div>
+    <div class="row"><label for="ds_down" data-i18n="downsample">Downsample</label><input id="ds_down" type="range" min="1" max="64" step="1" value="1" /><span id="ds_downv">1x</span></div>
+    <div class="row"><label for="ds_bits" data-i18n="bit_depth">Bit depth</label><input id="ds_bits" type="range" min="1" max="24" step="1" value="8" /><span id="ds_bitsv">8</span></div>
   </div></details>
-  <details><summary>Modulation</summary><div class="card-body">
-    <div class="row"><label>Mode</label><select id="mo_mode"><option value="0">Chorus</option><option value="1">Flanger</option><option value="2">Phaser</option><option value="3">Vibrato</option></select></div>
-    <div class="row"><label>Rate</label><input id="mo_rate" type="range" min="0.1" max="12" step="0.1" value="1.5" /><span id="mo_ratev">1.5 Hz</span></div>
-    <div class="row"><label>Depth</label><input id="mo_depth" type="range" min="0" max="1" step="0.01" value="0.4" /><span id="mo_depthv">0.40</span></div>
-    <div class="row"><label>Feedback</label><input id="mo_fb" type="range" min="0" max="0.95" step="0.01" value="0.3" /><span id="mo_fbv">0.30</span></div>
-    <div class="row"><label>Mix</label><input id="mo_mix" type="range" min="0" max="1" step="0.01" value="0.5" /><span id="mo_mixv">0.50</span></div>
+  <details><summary data-i18n="modulation">Modulation</summary><div class="card-body">
+    <div class="row"><label for="mo_mode" data-i18n="mode">Mode</label><select id="mo_mode"><option value="0">Chorus</option><option value="1">Flanger</option><option value="2">Phaser</option><option value="3">Vibrato</option></select></div>
+    <div class="row"><label for="mo_rate" data-i18n="rate">Rate</label><input id="mo_rate" type="range" min="0.1" max="12" step="0.1" value="1.5" /><span id="mo_ratev">1.5 Hz</span></div>
+    <div class="row"><label for="mo_depth" data-i18n="depth">Depth</label><input id="mo_depth" type="range" min="0" max="1" step="0.01" value="0.4" /><span id="mo_depthv">0.40</span></div>
+    <div class="row"><label for="mo_fb" data-i18n="feedback">Feedback</label><input id="mo_fb" type="range" min="0" max="0.95" step="0.01" value="0.3" /><span id="mo_fbv">0.30</span></div>
+    <div class="row"><label for="mo_mix" data-i18n="mix">Mix</label><input id="mo_mix" type="range" min="0" max="1" step="0.01" value="0.5" /><span id="mo_mixv">0.50</span></div>
   </div></details>
-  <details open><summary>Vocal FX</summary><div class="card-body">
-    <div class="row"><label>Mode</label><select id="vo_mode"><option value="0">Ring mod</option><option value="1">Robot</option><option value="2">Vowel formant</option><option value="3">Tremolo</option></select></div>
-    <div class="row"><label>Carrier</label><input id="vo_car" type="range" min="1" max="800" step="1" value="40" /><span id="vo_carv">40 Hz</span></div>
-    <div class="row"><label>Vowel</label><input id="vo_vowel" type="range" min="0" max="4" step="0.01" value="0" /><span id="vo_vowelv">A</span></div>
-    <div class="row"><label>Depth</label><input id="vo_depth" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="vo_depthv">0.60</span></div>
-    <div class="row"><label>Mix</label><input id="vo_mix" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="vo_mixv">0.60</span></div>
+  <details open><summary data-i18n="vocal_fx">Vocal FX</summary><div class="card-body">
+    <div class="row"><label for="vo_mode" data-i18n="mode">Mode</label><select id="vo_mode"><option value="0">Ring mod</option><option value="1">Robot</option><option value="2">Vowel formant</option><option value="3">Tremolo</option></select></div>
+    <div class="row"><label for="vo_car" data-i18n="carrier">Carrier</label><input id="vo_car" type="range" min="1" max="800" step="1" value="40" /><span id="vo_carv">40 Hz</span></div>
+    <div class="row"><label for="vo_vowel" data-i18n="vowel">Vowel</label><input id="vo_vowel" type="range" min="0" max="4" step="0.01" value="0" /><span id="vo_vowelv">A</span></div>
+    <div class="row"><label for="vo_depth" data-i18n="depth">Depth</label><input id="vo_depth" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="vo_depthv">0.60</span></div>
+    <div class="row"><label for="vo_mix" data-i18n="mix">Mix</label><input id="vo_mix" type="range" min="0" max="1" step="0.01" value="0.6" /><span id="vo_mixv">0.60</span></div>
   </div></details>
 </main>
 <script src="i18n.js"></script>
