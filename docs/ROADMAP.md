@@ -43,6 +43,9 @@ These roadmap items are **done on `main`**; do not re-open them:
 - **Accessibility** — accessible markup, focus order, reduced-motion,
   `docs/` accessibility notes; `feature/ui-v3-accessibility-i18n`. *(partial #19;
   formal audit still open)*
+- **Automation curves** — LFO phase per route exposed in the UI, and the whole
+  automation bank (tempo, routes, shape, rate, depth, phase, bypass, tempo
+  division) persisted in `AppState` and presets v4. *(was #14)*
 
 ## In flight (focused branches; not yet on `main`)
 
@@ -69,17 +72,13 @@ These roadmap items are **done on `main`**; do not re-open them:
 
 4. **Per-channel DSP** — process input channels independently instead of
    downmixing; UI choice between mono and stereo operation. *(was #7)*
-5. **Automation curves** — expose LFO **phase** + **shape** per route in
-   presets/`AppState`; `AutomationBank` currently exposes
-   shape/rate/depth/enabled but **not phase**, and automation is **not**
-   persisted in `AppState`. *(was #14; verify current v2 persistence first)*
-6. **`criterion` benches** — real `criterion` benches for the DSP chain and
+5. **`criterion` benches** — real `criterion` benches for the DSP chain and
    per-effect cost in release. *(was #16)*
-7. **Recording latency compensation** — align recorded file with monitored
+6. **Recording latency compensation** — align recorded file with monitored
    signal using the buffered-latency estimate end-to-end. *(was #12)*
-8. **Accessibility audit** — verify labels, focus order, screen-reader
+7. **Accessibility audit** — verify labels, focus order, screen-reader
    announcements in the WebView. *(was #19)*
-9. **Localisation completeness** — extract remaining UI strings; add more
+8. **Localisation completeness** — extract remaining UI strings; add more
    languages. *(was #20)*
 
 ## Features
