@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod automation;
 pub mod compressor;
+pub mod dc_blocker;
 pub mod delay;
 pub mod denormal;
 pub mod distortion;
@@ -23,6 +24,7 @@ pub mod vocal;
 pub use analysis::SpectrumAnalyzer;
 pub use automation::{AutomationBank, AutomationRoute, BpmDivision, Lfo, LfoShape};
 pub use compressor::Compressor;
+pub use dc_blocker::DcBlocker;
 pub use delay::{Delay, DelayParams};
 pub use distortion::{Distortion, DistortionParams};
 pub use eq::{EqBand, EqFilterKind, EqParams, ParametricEq};

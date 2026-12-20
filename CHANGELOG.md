@@ -5,6 +5,15 @@ Keep a Changelog and the project adheres to Semantic Versioning from v0.1.0.
 
 ## [Unreleased]
 
+### Added
+
+- Deterministic property-style tests for `AppState` round-trips in
+  `aurivo-audio-engine` (`tests/state_property.rs`, no new dependencies):
+  hundreds of hostile states per property assert that `state()` output is
+  finite and within every parameter descriptor range, that sanitising is a
+  fixed point, that chain order and bypass flags survive serialisation, and
+  that extreme inputs are rejected or clamped.
+
 ### Security
 
 - Dependency audit (`cargo audit`): `ringbuf` 0.4.8 -> 0.5.3
